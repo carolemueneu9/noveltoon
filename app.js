@@ -321,6 +321,8 @@
   function renderCharacterTab(p){
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
     const review=p.characterReview;
+    // Les anciennes clés pouvaient entrer en collision : repartir proprement une seule fois.
+    if(review.version!==2){review.decisions={};review.version=2;saveProject(p).catch(()=>{});}
     review.decisions=review.decisions||{};
     const chars=p.analysis.characters||[];
     const cards=chars.map(c=>{
