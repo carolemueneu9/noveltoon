@@ -17,3 +17,8 @@
 .delete-cancel{background:transparent;border:1px solid #716673;color:#d6cbd8}
 .delete-confirm-button:disabled{opacity:.55;cursor:wait}
 .project-card.delete-revealed{border-color:#a83245}
+
+/* Safari iOS : empêcher le menu Copier/Coller natif pendant l'appui long sur une carte */
+.project-card,.project-card *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+.project-card{-webkit-tap-highlight-color:transparent}
+.project-card .project-delete button{-webkit-user-select:none;user-select:none}
