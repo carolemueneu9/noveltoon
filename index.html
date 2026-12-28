@@ -52,5 +52,24 @@
     </main>
   </div>
   <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    // Navigation de secours : reste fonctionnelle même si app.js rencontre une erreur.
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var control = target.closest('[data-go], [data-view]');
+      if (!control) return;
+      var name = control.getAttribute('data-go') || control.getAttribute('data-view');
+      if (!name) return;
+      document.querySelectorAll('.view').forEach(function (view) {
+        view.classList.toggle('active', view.id === 'view-' + name);
+      });
+      document.querySelectorAll('.nav-link').forEach(function (link) {
+        link.classList.toggle('active', link.getAttribute('data-view') === name);
+      });
+      window.scrollTo(0, 0);
+    });
+  </script>
 </body>
 </html>
