@@ -232,30 +232,33 @@
   }
   function characterKey(name){return String(name||'').toLocaleLowerCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();}
   function highlightCharacterName(text,name){
-    const escaped=escapeHTML(text);
-    const safeName=escapeHTML(name).replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\  function renderCharacterTab(p){');
-    if(!safeName)return escaped;
-    try{return escaped.replace(new RegExp(safeName,'giu'),match=>'<strong class="evidence-name">'+match+'</strong>');}
-    catch(_){return escaped;}
+    const source=String(text??''),target=String(name??'');
+    if(!target)return escapeHTML(source);
+    const lower=source.toLocaleLowerCase('fr'),needle=target.toLocaleLowerCase('fr');
+    let cursor=0,index,out='';
+    while((index=lower.indexOf(needle,cursor))!==-1){
+      out+=escapeHTML(source.slice(cursor,index))+'<strong class="evidence-name">'+escapeHTML(source.slice(index,index+target.length))+'</strong>';
+      cursor=index+target.length;
+    }
+    return out+escapeHTML(source.slice(cursor));
   }
   function renderCharacterTab(p){
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
-    const review=p.characterReview, chars=p.analysis.characters||[];
-    const options=chars.map(c=>'<option value="'+escapeHTML(characterKey(c.name))+'">'+escapeHTML(c.name)+'</option>').join('');
+    const review=p.characterReview,chars=p.analysis.characters||[];
     const cards=chars.map(c=>{
       const key=characterKey(c.name),decision=review.decisions[key]||'pending';
-      const decisionLabel={pending:'À examiner',person:'Personnage validé',family:'Famille / groupe',place:'Lieu',exclude:'Exclu'}[decision]||'À examiner';
+      const labels={pending:'À examiner',person:'Personnage validé',family:'Famille / groupe',place:'Lieu',exclude:'Exclu'};
       const aliasTarget=review.aliases[key]||'',familyTarget=review.familyOf[key]||'';
       const aliasOptions=chars.filter(x=>characterKey(x.name)!==key).map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(aliasTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
-      const familyOptions=chars.filter(x=>characterKey(x.name)!==key && (review.decisions[characterKey(x.name)]==='family')).map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(familyTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
-      return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+decisionLabel+'</span></div><p><b>'+escapeHTML(c.status)+'</b> · confiance '+escapeHTML(c.confidence)+' · '+c.count+' occurrence(s)<br>'+escapeHTML(c.description)+'</p>'+(c.evidence||[]).map(e=>'<blockquote>'+highlightCharacterName(e,c.name)+'</blockquote>').join('')+'<div class="review-actions"><button type="button" data-review="person">Valider comme personnage</button><button type="button" data-review="family">Famille / groupe</button><button type="button" data-review="place">Lieu</button><button type="button" data-review="exclude">Exclure</button></div><div class="review-link"><label>Même personne que</label><select data-alias><option value="">Choisir un autre nom…</option>'+aliasOptions+'</select><button type="button" data-link="alias">Fusionner les appellations</button></div><div class="review-link"><label>Membre de la famille / du groupe</label><select data-family><option value="">Choisir une famille ou un groupe…</option>'+familyOptions+'</select><button type="button" data-link="family">Associer</button></div></article>';
+      const familyOptions=chars.filter(x=>characterKey(x.name)!==key&&review.decisions[characterKey(x.name)]==='family').map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(familyTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
+      return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+(labels[decision]||labels.pending)+'</span></div><p><b>'+escapeHTML(c.status)+'</b> · confiance '+escapeHTML(c.confidence)+' · '+c.count+' occurrence(s)<br>'+escapeHTML(c.description)+'</p>'+(c.evidence||[]).map(e=>'<blockquote>'+highlightCharacterName(e,c.name)+'</blockquote>').join('')+'<div class="review-actions"><button type="button" data-review="person">Valider comme personnage</button><button type="button" data-review="family">Famille / groupe</button><button type="button" data-review="place">Lieu</button><button type="button" data-review="exclude">Exclure</button></div><div class="review-link"><label>Même personne que</label><select data-alias><option value="">Choisir un autre nom…</option>'+aliasOptions+'</select><button type="button" data-link="alias">Fusionner les appellations</button></div><div class="review-link"><label>Membre de la famille / du groupe</label><select data-family><option value="">Choisir une famille ou un groupe…</option>'+familyOptions+'</select><button type="button" data-link="family">Associer</button></div></article>';
     }).join('');
-    $('tab-characters').innerHTML='<div class="content-card"><h3>Identifier les personnages et leurs liens</h3><p>Tout est analysé localement à partir du roman. Les propositions ne sont pas des certitudes : examine les extraits, puis classe les noms. Tu peux aussi réunir plusieurs appellations d’une même personne ou rattacher un personnage à une famille. Rien n’est fusionné sans ton action.</p><p><b>'+Object.values(review.decisions).filter(x=>x==='person').length+'</b> personnage(s) validé(s) · <b>'+Object.keys(review.aliases).length+'</b> appellation(s) associée(s) · <b>'+Object.keys(review.familyOf).length+'</b> lien(s) familial(aux).</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom potentiel n’a été détecté. Le texte source reste intact.</p></div>')+'</div>';
+    $('tab-characters').innerHTML='<div class="content-card"><h3>Identifier les personnages et leurs liens</h3><p>Tout est analysé localement à partir du roman. Les propositions ne sont pas des certitudes : examine les extraits, puis classe les noms. Tu peux réunir plusieurs appellations d’une même personne ou rattacher un personnage à une famille. Rien n’est fusionné sans ton action.</p><p><b>'+Object.values(review.decisions).filter(x=>x==='person').length+'</b> personnage(s) validé(s) · <b>'+Object.keys(review.aliases).length+'</b> appellation(s) associée(s) · <b>'+Object.keys(review.familyOf).length+'</b> lien(s) familial(aux).</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom potentiel n’a été détecté. Le texte source reste intact.</p></div>')+'</div>';
     $('tab-characters').onclick=async e=>{
       const action=e.target.closest('[data-review],[data-link]');if(!action)return;
       const card=action.closest('[data-character]');if(!card)return;
       const key=card.dataset.character;
-      if(action.dataset.review){review.decisions[key]=action.dataset.review;}
+      if(action.dataset.review)review.decisions[key]=action.dataset.review;
       if(action.dataset.link==='alias'){
         const target=card.querySelector('[data-alias]')?.value;
         if(!target||target===key){toast('Choisis un autre nom pour créer cette association.');return;}
