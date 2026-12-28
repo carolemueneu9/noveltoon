@@ -325,8 +325,16 @@
     const escaped=String(c.name||'').replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);
     const nameRe=new RegExp('(^|[^\\p{L}\\p{N}])'+escaped+'(?=$|[^\\p{L}\\p{N}])','iu');
     const sentences=sentenceSplit(source);
-    const passages=sentences.filter(s=>nameRe.test(s));
-    nameRe.lastIndex=0;
+    const passages=[];
+    const seenPassages=new Set();
+    sentences.forEach((sentence,i)=>{
+      if(!nameRe.test(sentence))return;
+      if(!seenPassages.has(sentence)){passages.push(sentence);seenPassages.add(sentence);}
+      for(let j=i+1;j<Math.min(sentences.length,i+3);j++){
+        if(!/^\s*(?:il|elle|ils|elles|lui|ce dernier|cette dernière|celui-ci|celle-ci|ceux-ci|son|sa|ses)\b/i.test(sentences[j]))break;
+        if(!seenPassages.has(sentences[j])){passages.push(sentences[j]);seenPassages.add(sentences[j]);}
+      }
+    });
     const groups={
       appearance:/(?:cheveux|chevelure|yeux|regard|visage|peau|teint|barbe|moustache|taille|grand|grande|petit|petite|corpulence|silhouette|blond|blonde|brun|brune|noir|noire|roux|rousse|pâle|pale|rides|cicatrice|cicatrices|hair|eyes|face|skin|beard|tall|short)\b/i,
       clothing:/(?:vêtu|vetu|habillé|habille|portait|porte|revêt|revet|tunique|robe|manteau|cape|armure|couronne|casque|épée|epee|habit|vêtement|vetement|costume|pourpre|soie|velours|wearing|dressed|armor|cloak|crown)\b/i,
