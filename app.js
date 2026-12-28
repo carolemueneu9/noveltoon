@@ -144,7 +144,7 @@
       +'Alexandrie|Égypte|Syrie|Jérusalem|Constantinople|'
       +'Pistoie|Arezzo|Cortone|Volterra|Camerino|Città di Castello|'
       +'Piombino|Pesaro|Cesen|Cesena|Carpi|Mantoue|Mantoue|'
-      +'Valentino|Valentinois'
+      
     ).split('|').map(x=>x.toLocaleLowerCase('fr')));
 
     const stop=new Set(('Le|La|Les|Des|Une|Un|Dans|Alors|Mais|Pour|Quand|Comme|Cette|Celui|Elle|Nous|Vous|Après|Avant|Chapitre|Chapter|Monsieur|Madame|Ainsi|Cependant|Toutefois|Or|Donc|Puis|Enfin|D abord|Il|Ils|On|Son|Sa|Ses|Ce|Cet|Ces|Chaque|Plusieurs|Autre|Autres|Néanmoins|Lorsque|Parce|Selon|Depuis|Durant|Pendant|Toute|Tous|Toutes|Aucun|Aucune|Quel|Quelle|Quels|Quelles|Même|Mêmes|Tel|Telle|Tels|Telles|Votre|Vos|Notre|Nos|Mon|Ma|Mes|Ton|Ta|Tes').split('|').map(x=>x.toLocaleLowerCase('fr')));
