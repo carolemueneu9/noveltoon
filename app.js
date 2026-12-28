@@ -50,13 +50,42 @@
     throw new Error('Format non pris en charge. Choisis un fichier TXT, EPUB ou PDF.');
   }
   function cleanText(text){return text.replace(/\r/g,'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/\n[ \t]+/g,'\n').trim();}
+  const CHAPTER_TARGET_WORDS = 1200;
+  function splitOversizedParagraph(paragraph, limit){
+    const words=paragraph.trim().split(/\s+/);
+    if(words.length<=limit)return [paragraph.trim()];
+    const sentences=sentenceSplit(paragraph);const parts=[];let bucket=[],count=0;
+    sentences.forEach(sentence=>{const n=sentence.split(/\s+/).filter(Boolean).length;if(count+n>limit&&count>0){parts.push(bucket.join(' '));bucket=[];count=0;}bucket.push(sentence);count+=n;});
+    if(bucket.length)parts.push(bucket.join(' '));
+    return parts;
+  }
+  function autoSegmentChapters(text,target=CHAPTER_TARGET_WORDS){
+    const rawParagraphs=text.split(/\n\s*\n+/).map(p=>p.trim()).filter(Boolean);
+    const paragraphs=rawParagraphs.flatMap(p=>splitOversizedParagraph(p,target));
+    const chapters=[];let bucket=[],count=0;
+    const flush=()=>{if(!bucket.length)return;chapters.push({title:'Chapitre '+(chapters.length+1),text:bucket.join('\n\n'),estimated:true,wordCount:count});bucket=[];count=0;};
+    paragraphs.forEach((paragraph,index)=>{
+      const n=paragraph.split(/\s+/).filter(Boolean).length;
+      const nextCount=count+n;
+      // Une coupure est placée à la fin d'un paragraphe, jamais au milieu d'une phrase.
+      // Les séparateurs de scène et les paragraphes de transition servent de points d'arrêt naturels.
+      if(count>0 && nextCount>target && (Math.abs(count-target)<=Math.abs(nextCount-target)||count>=target*0.78))flush();
+      bucket.push(paragraph);count+=n;
+      if(count>=target*1.35)flush();
+    });
+    flush();
+    return chapters;
+  }
   function splitChapters(text){
     const lines=text.split('\n');const starts=[];
-    const re=/^\s*(?:(?:chapitre|chapter|ch\.)\s+(?:[\dIVXLC]+|premier|première|[a-z]+)(?:\s*[:.—-].*)?|(?:prologue|épilogue|epilogue|prologue)\s*)$/i;
+    const re=/^\s*(?:(?:chapitre|chapter|ch\.)\s+(?:[\dIVXLC]+|premier|première|[a-z]+)(?:\s*[:.—-].*)?|(?:prologue|épilogue|epilogue)\s*)$/i;
     lines.forEach((line,i)=>{if(re.test(line.trim())&&line.trim().length<100)starts.push(i);});
-    if(starts.length===0)return [{title:'Texte intégral',text}];
-    if(starts[0]>0)starts.unshift(0);
-    return starts.map((start,i)=>({title:lines[start].trim()||'Partie '+(i+1),text:lines.slice(start+(re.test(lines[start].trim())?1:0),starts[i+1]??lines.length).join('\n').trim()})).filter(c=>c.text.length>0);
+    if(starts.length>=2){
+      if(starts[0]>0)starts.unshift(0);
+      return starts.map((start,i)=>({title:lines[start].trim()||'Partie '+(i+1),text:lines.slice(start+(re.test(lines[start].trim())?1:0),starts[i+1]??lines.length).join('\n').trim(),estimated:false})).filter(c=>c.text.length>0);
+    }
+    // Sans titres explicites (ou avec un seul bloc), proposer une structure automatique.
+    return autoSegmentChapters(text);
   }
   function sentenceSplit(text){return (text.match(/[^.!?…]+(?:[.!?…]+|$)/g)||[text]).map(s=>s.trim()).filter(Boolean);}
   function makeScenes(chapters){
@@ -83,7 +112,7 @@
     if(!selectedFile)return;const btn=$('import-button');btn.disabled=true;btn.textContent='Lecture et analyse du roman…';$('import-error').textContent='';
     try{
       const raw=await extractText(selectedFile);const text=cleanText(raw);if(text.length<80)throw new Error('Le fichier contient trop peu de texte exploitable.');
-      const chapters=splitChapters(text);const analysis=analyze(text,chapters);
+      const chapters=splitChapters(text);const analysis=analyze(text,chapters);analysis.chapterTargetWords=CHAPTER_TARGET_WORDS;analysis.chapterCountEstimated=chapters.some(c=>c.estimated);
       const project={id:uid(),title:$('novel-title').value.trim(),fileName:selectedFile.name,fileSize:selectedFile.size,style:$('art-style').value,mode:$('adaptation-mode').value,createdAt:new Date().toISOString(),sourceText:text,chapters,analysis};
       await saveProject(project);currentProjectId=project.id;selectedFile=null;$('novel-file').value='';$('file-name').textContent='';$('novel-title').value='';validateImport();await renderLibrary();await openStudio(project.id);toast('Roman importé et analysé sur cet appareil.');
     }catch(err){$('import-error').textContent=err.message||'Une erreur est survenue pendant l’import.';}
@@ -96,7 +125,7 @@
   }
   async function openStudio(id){
     const p=await getProject(id);if(!p)return;currentProjectId=id;$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
-    $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage actuel est une première proposition automatique fondée sur les paragraphes et la longueur du texte ; il ne constitue pas encore une compréhension narrative par IA.</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
+    $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage automatique vise environ 1 200 mots par chapitre et privilégie les fins de paragraphes et de phrases. '+(p.analysis.chapterCountEstimated?'Les chapitres sont des propositions estimées à partir de la structure du texte, pas des chapitres narratifs vérifiés par une IA.':'Des titres de chapitres explicites ont été repérés dans le manuscrit.')+'</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
     $('tab-characters').innerHTML='<div class="content-card"><h3>Personnages potentiels</h3><p>Détection automatique de noms propres — vérifie les résultats : les lieux, titres et noms secondaires peuvent aussi apparaître ici.</p></div><div class="character-list">'+(p.analysis.characters.length?p.analysis.characters.map(c=>'<div class="character"><strong>'+escapeHTML(c.name)+'</strong><p>Occurrences repérées : '+c.count+'<br>'+escapeHTML(c.description)+'</p></div>').join(''):'<div class="content-card"><p>Aucun nom récurrent n’a été identifié automatiquement. Tu pourras ajouter les personnages manuellement dans une prochaine version.</p></div>')+'</div>';
     $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. Chaque extrait est résumé à partir de ses premières phrases et réparti en cases descriptives provisoires. Ce n’est pas encore une génération d’images.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+'</strong><p>'+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
     $('tab-source').innerHTML='<div class="content-card"><h3>Texte extrait · '+p.analysis.wordCount.toLocaleString('fr-FR')+' mots</h3><p>Ce contenu est stocké dans la base locale de ce navigateur. Il n’est pas envoyé dans le dépôt GitHub.</p></div><pre class="source-text">'+escapeHTML(p.sourceText)+'</pre>';
