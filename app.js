@@ -230,7 +230,7 @@
       });
     });
   }
-  function characterKey(name){return String(name||'').toLocaleLowerCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();}
+  function characterKey(name){return String(name||'').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();}
   function highlightCharacterName(text,name){
     const source=String(text??''),target=String(name??'');
     if(!target)return escapeHTML(source);
