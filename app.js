@@ -332,7 +332,15 @@
       const evidence=(c.evidence||[]).flatMap(sentenceSplit).find(s=>s.toLocaleLowerCase('fr').includes(c.name.toLocaleLowerCase('fr'))) || (c.evidence||[])[0] || '';
       const firstSentence=sentenceSplit(evidence)[0]||evidence;
       const words=firstSentence.trim().match(/[^\s]+/gu)||[];
-      const shortEvidence=words.length>10?words.slice(0,10).join(' ')+'…':firstSentence;
+      const nameWords=String(c.name||'').trim().split(/\s+/).filter(Boolean);
+      const normalizeToken=s=>String(s||'').toLocaleLowerCase('fr').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+      const nameStart=words.findIndex((word,i)=>nameWords.length&&nameWords.every((part,j)=>normalizeToken(words[i+j])===normalizeToken(part)));
+      let shortEvidence=firstSentence;
+      if(words.length>10){
+        const span=Math.min(nameWords.length||1,10);
+        const excerptStart=nameStart<0?0:Math.max(0,Math.min(nameStart-Math.floor((10-span)/2),words.length-10));
+        shortEvidence=(excerptStart>0?'…':'')+words.slice(excerptStart,excerptStart+10).join(' ')+(excerptStart+10<words.length?'…':'');
+      }
       return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div>'+(shortEvidence?'<p class="character-context">'+highlightCharacterName(shortEvidence,c.name)+'</p>':'')+'<div class="review-actions"><button type="button" data-review="person" aria-pressed="'+(decision==='person')+'" class="'+(decision==='person'?'selected':'')+'">Personnage</button><button type="button" data-review="place" aria-pressed="'+(decision==='place')+'" class="'+(decision==='place'?'selected':'')+'">Lieu</button><button type="button" data-review="exclude" aria-pressed="'+(decision==='exclude')+'" class="'+(decision==='exclude'?'selected':'')+'">Exclure</button></div></article>';
     }).join('');
     $('tab-characters').innerHTML='<div class="content-card"><h3>Vérifier les noms</h3><p>Indique simplement si chaque nom désigne un personnage ou un lieu.</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom à vérifier pour le moment.</p></div>')+'</div>';
