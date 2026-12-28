@@ -135,8 +135,8 @@
     const starters = new Set(('c est|c etait|ceci|cela|ce|cet|cette|ces|celui|celle|ceux|celles|aussi|ainsi|alors|apres|avant|avec|au|aux|bien|car|cependant|comme|dans|donc|en|enfin|ensuite|et|jamais|lorsque|mais|meme|moins|neanmoins|or|ou|par|parce|pendant|plus|pour|pourtant|puis|quand|que|quel|quelle|quels|quelles|qui|sans|selon|si|sinon|toutefois|toutes|tous|tres|un|une|des|les|le|la|il|ils|elle|elles|on|nous|vous|je|voici|voila').split('|'));
     const title = /\b(roi|reine|prince|princesse|duc|duchesse|comte|comtesse|baron|seigneur|chevalier|empereur|imperatrice|pape|cardinal|president|ministre|general|capitaine|soldat|detective|inspecteur|docteur|medecin|professeur|monsieur|madame|king|queen|duke|emperor|president|doctor|captain|detective)\b/i;
     const action = /\b(dit|disait|repondit|demanda|cria|murmura|ajouta|declara|ordonna|ecrivit|pensa|regarda|observa|rencontra|suivit|appela|aida|attaqua|defendit|gouverna|regna|naquit|mourut|succeda|partit|arriva|entra|sortit|sourit|pleura|vint|alla|said|replied|asked|shouted|whispered|declared|ordered|thought|looked|met|followed|called|helped|attacked|ruled|died|arrived|entered|left|smiled|walked)\b/i;
-    const pronoun = /\b(il|elle|ils|elles|lui|leur|son|sa|ses|he|she|they|him|her|his|their)\b/i;
-    const placeBefore = /\b(a|au|aux|en|dans|vers|depuis|from|in|into|at|to|near)\s*$/i;
+    const pronoun = /\b(il|elle|ils|elles|lui|leur|he|she|they|him|her)\b/i;
+    const placeBefore = /\b(à|a|au|aux|en|dans|vers|depuis|from|in|into|at|to|near)\s*$/i;
     const placeAfter = /\b(ville|village|pays|region|province|royaume|empire|continent|ile|montagne|riviere|fleuve|mer|ocean|capitale|territoire|city|town|country|region|kingdom|island|mountain|river|sea|capital|territory)\b/i;
     const family = /\b(famille|maison|dynastie|clan|lignee|descendance|ancetres|heritiers|troupes|partisans|membres|family|house|dynasty|clan|lineage|ancestors|heirs|followers)\s+(de|du|des|d['’]|of|the)\s*$/i;
     const group = /\b(les|des|aux|the)\s*$/i;
