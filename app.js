@@ -345,6 +345,8 @@
     const relations=(p.analysis?.internalRelations||[]).filter(r=>characterKey(r.source)===characterKey(c.name)||characterKey(r.target)===characterKey(c.name)).slice(0,12);
     return {
       key:'candidate-'+index,name:c.name,sourceIndex:index,updatedAt:new Date().toISOString(),
+      portrait:p.analysis?.characterProfiles?.['candidate-'+index]?.portrait||null,
+      portraitStatus:p.analysis?.characterProfiles?.['candidate-'+index]?.portraitStatus||'waiting-for-webtoon-generation',
       mentionCount:passages.length,
       appearance:collect(groups.appearance),
       clothing:collect(groups.clothing),
@@ -359,17 +361,20 @@
     p.analysis.characterProfiles=p.analysis.characterProfiles||{};
     const decisions=p.characterReview?.decisions||{};
     (p.analysis.characters||[]).forEach((c,index)=>{
-      if(decisions['candidate-'+index]==='person')p.analysis.characterProfiles['candidate-'+index]=extractCharacterProfile(p,c,index);
+      if(decisions['candidate-'+index]==='person'){
+        const previous=p.analysis.characterProfiles['candidate-'+index]||{};
+        p.analysis.characterProfiles['candidate-'+index]={...extractCharacterProfile(p,c,index),portrait:previous.portrait||null,portraitStatus:previous.portraitStatus||'waiting-for-webtoon-generation'};
+      }
     });
     Object.keys(p.analysis.characterProfiles).forEach(key=>{if(decisions[key]!=='person')delete p.analysis.characterProfiles[key];});
   }
   function renderCharacterProfiles(p){
     refreshCharacterProfiles(p);
     const profiles=Object.values(p.analysis.characterProfiles||{});
-    const section=(title,items)=>'<section class="profile-section"><h4>'+title+'</h4>'+(items&&items.length?'<ul>'+items.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ul>':'<p class="profile-unknown">Non précisé dans les passages repérés.</p>')+'</section>';
-    $('tab-profiles').innerHTML='<div class="content-card"><h3>Fiches des personnages</h3><p>Chaque fiche se construit dès que tu confirmes un personnage. Les informations sont extraites du roman et se complètent à mesure que tu avances dans tes validations.</p></div>'+(profiles.length?'<div class="profile-grid">'+profiles.map(profile=>{
-      return '<article class="profile-card"><div class="profile-card-head"><div><strong>'+escapeHTML(profile.name)+'</strong><span>'+profile.mentionCount+' apparition(s) repérée(s)</span></div><span class="profile-indicator">Fiche créée</span></div>'+section('Apparence physique',profile.appearance)+section('Vêtements et accessoires',profile.clothing)+section('Personnalité',profile.personality)+section('Rôle dans le récit',profile.role)+section('Autres passages utiles',profile.general)+(profile.relations.length?'<section class="profile-section"><h4>Relations repérées</h4><ul>'+profile.relations.map(r=>'<li><b>'+escapeHTML(r.type)+'</b> '+escapeHTML(r.other)+' <small>— '+escapeHTML(r.evidence)+'</small></li>').join('')+'</ul></section>':'')+'<p class="profile-footnote">'+escapeHTML(profile.note)+'</p></article>';
-    }).join('')+'</div>':'<div class="content-card"><p>Les fiches apparaîtront ici individuellement dès que tu sélectionnes « Personnage » dans l’onglet Personnages.</p></div>');
+    $('tab-profiles').innerHTML='<div class="profile-gallery-intro"><h3>Galerie des personnages</h3><p>Les portraits seront créés lors de la première génération du webtoon, puis réutilisés pour garder les personnages identiques d’une case à l’autre.</p></div>'+(profiles.length?'<div class="profile-gallery">'+profiles.map(profile=>{
+      const portrait=profile.portrait?'<img class="profile-portrait-image" src="'+escapeHTML(profile.portrait)+'" alt="Portrait de '+escapeHTML(profile.name)+'">':'<div class="profile-portrait-placeholder"><span class="profile-silhouette" aria-hidden="true">♙</span><small>Portrait en attente</small></div>';
+      return '<article class="profile-gallery-card">'+portrait+'<div class="profile-gallery-name">'+escapeHTML(profile.name)+'</div></article>';
+    }).join('')+'</div>':'<div class="profile-gallery-empty">Les portraits apparaîtront ici dès que tu auras confirmé tes personnages.</div>');
   }
   function renderCharacterTab(p){
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
