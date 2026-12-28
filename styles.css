@@ -25,3 +25,5 @@
 
 /* Gestion locale des identités, appellations et liens familiaux */
 .review-card{border-color:#493b4b}.review-title{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.review-state{font-size:10px;color:var(--pink);border:1px solid #62465d;border-radius:20px;padding:4px 9px}.review-actions,.review-link{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:12px}.review-actions button,.review-link button{background:#29222d;border:1px solid #594354;color:#eadde9;border-radius:4px;padding:8px 10px;font-size:10px}.review-actions button:hover,.review-link button:hover{border-color:var(--pink);color:#fff}.review-link{padding-top:10px;border-top:1px solid #39313c}.review-link label{width:100%;font-size:10px;color:var(--muted)}.review-link select{min-width:180px;max-width:100%;background:#100e13;border:1px solid #514454;color:var(--text);border-radius:4px;padding:8px;font:inherit;font-size:10px}
+
+.evidence-name{font-weight:800;color:#f2b5d3;text-decoration:underline;text-decoration-color:#9c6687;text-underline-offset:2px}
