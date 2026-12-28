@@ -150,6 +150,8 @@
         const name=match[0].replace(/\s+/g,' ').trim();
         const words=name.split(/\s+/);
         const first=norm(words[0].replace(/[-’'].*/,''));
+        const normalizedWhole=norm(name).replace(/\s+/g,' ').trim();
+        if(['d ailleurs','d abord','d accord','d apres','d autant'].includes(normalizedWhole)) continue;
         const key=norm(name);
         if(ignored.has(first)||generic.has(first)||name.length<3) continue;
         // Les titres de chapitres et les mots ordinaires en tête de phrase sont écartés.
@@ -329,24 +331,36 @@
       const key='candidate-'+index;
       const decision=review.decisions[key]||'pending';
       const label=decision==='person'?'Personnage':decision==='place'?'Lieu':decision==='exclude'?'Exclu':'À vérifier';
-      const evidence=(c.evidence||[]).flatMap(sentenceSplit).find(s=>s.toLocaleLowerCase('fr').includes(c.name.toLocaleLowerCase('fr'))) || (c.evidence||[])[0] || '';
-      const firstSentence=sentenceSplit(evidence)[0]||evidence;
-      const tokenMatches=[...firstSentence.matchAll(/\S+/gu)];
-      const words=tokenMatches.map(m=>m[0]);
+      // Cherche une occurrence dans le texte intégral, jamais dans l'échantillon de preuve tronqué.
+      const source=String(p.sourceText||'');
       const nameText=String(c.name||'').trim();
-      // Repère le nom dans le texte brut, même après d’/l’ ou avant une ponctuation.
-      const nameOffset=firstSentence.toLocaleLowerCase('fr').indexOf(nameText.toLocaleLowerCase('fr'));
-      const nameStart=nameOffset<0?-1:tokenMatches.findIndex(m=>m.index<=nameOffset&&m.index+m[0].length>nameOffset);
-      const nameEnd=nameOffset<0?-1:tokenMatches.findIndex(m=>m.index<nameOffset+nameText.length&&m.index+m[0].length>=nameOffset+nameText.length);
-      let shortEvidence=firstSentence;
-      if(words.length>10){
-        let excerptStart=0;
-        if(nameStart>=0&&nameEnd>=nameStart){
-          const span=Math.min(nameEnd-nameStart+1,10);
-          excerptStart=Math.max(0,Math.min(nameStart-Math.floor((10-span)/2),words.length-10));
-          if(nameEnd>=excerptStart+10)excerptStart=Math.min(nameStart,words.length-10);
+      const escapeRegExp=s=>s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&');
+      const occurrenceRe=new RegExp('(^|[^\\p{L}\\p{N}])('+escapeRegExp(nameText)+')(?=$|[^\\p{L}\\p{N}])','giu');
+      const occurrence=occurrenceRe.exec(source);
+      let shortEvidence='';
+      if(occurrence){
+        const nameStart=occurrence.index+occurrence[1].length;
+        const nameEnd=nameStart+occurrence[2].length;
+        const leftBoundary=Math.max(source.lastIndexOf('.',nameStart),source.lastIndexOf('!',nameStart),source.lastIndexOf('?',nameStart),source.lastIndexOf('…',nameStart),source.lastIndexOf('\n\n',nameStart))+1;
+        const rightCandidates=['.','!','?','…','\n\n'].map(mark=>source.indexOf(mark,nameEnd)).filter(pos=>pos>=0);
+        const rightBoundary=rightCandidates.length?Math.min(...rightCandidates)+1:source.length;
+        const sentence=source.slice(leftBoundary,rightBoundary).replace(/\s+/g,' ').trim();
+        const matches=[...sentence.matchAll(/\S+/gu)];
+        const nameOffset=sentence.toLocaleLowerCase('fr').indexOf(nameText.toLocaleLowerCase('fr'));
+        const firstNameWord=matches.findIndex(m=>m.index<=nameOffset&&m.index+m[0].length>nameOffset);
+        const lastNameWord=matches.findIndex(m=>m.index<nameOffset+nameText.length&&m.index+m[0].length>=nameOffset+nameText.length);
+        if(matches.length<=10) shortEvidence=sentence;
+        else{
+          const span=firstNameWord>=0&&lastNameWord>=firstNameWord?Math.min(10,lastNameWord-firstNameWord+1):1;
+          let from=firstNameWord<0?0:Math.max(0,Math.min(firstNameWord-Math.floor((10-span)/2),matches.length-10));
+          if(lastNameWord>=from+10)from=Math.min(firstNameWord,matches.length-10);
+          shortEvidence=(from>0?'…':'')+matches.slice(from,from+10).map(m=>m[0]).join(' ')+(from+10<matches.length?'…':'');
         }
-        shortEvidence=(excerptStart>0?'…':'')+words.slice(excerptStart,excerptStart+10).join(' ')+(excerptStart+10<words.length?'…':'');
+      }else{
+        const fallback=(c.evidence||[])[0]||'';
+        shortEvidence=sentenceSplit(fallback)[0]||fallback;
+        const words=shortEvidence.match(/\S+/gu)||[];
+        if(words.length>10)shortEvidence=words.slice(0,10).join(' ')+'…';
       }
       return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div>'+(shortEvidence?'<p class="character-context">'+highlightCharacterName(shortEvidence,c.name)+'</p>':'')+'<div class="review-actions"><button type="button" data-review="person" aria-pressed="'+(decision==='person')+'" class="'+(decision==='person'?'selected':'')+'">Personnage</button><button type="button" data-review="place" aria-pressed="'+(decision==='place')+'" class="'+(decision==='place'?'selected':'')+'">Lieu</button><button type="button" data-review="exclude" aria-pressed="'+(decision==='exclude')+'" class="'+(decision==='exclude'?'selected':'')+'">Exclure</button></div></article>';
     }).join('');
