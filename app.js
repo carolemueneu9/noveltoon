@@ -257,9 +257,75 @@
     }
     return out+escapeHTML(source.slice(cursor));
   }
+  function characterRelationSuggestions(p){
+    const chars=(p.analysis?.characters||[]).filter(c=>c.name&&c.name.length>1);
+    const text=String(p.sourceText||'');
+    const definitions=[
+      {re:/\b(?:est\s+)?(?:le\s+)?fils\s+de\b/i,type:'child',label:'est le fils de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?fille\s+de\b/i,type:'child',label:'est la fille de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?père\s+de\b/i,type:'parent',label:'est le père de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?mère\s+de\b/i,type:'parent',label:'est la mère de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?frère\s+de\b/i,type:'sibling',label:'est le frère de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?sœur\s+de\b/i,type:'sibling',label:'est la sœur de'},
+      {re:/\b(?:est\s+)?(?:l['’])?époux\s+de\b/i,type:'spouse',label:'est l’époux de'},
+      {re:/\b(?:est\s+)?(?:l['’])?épouse\s+de\b/i,type:'spouse',label:'est l’épouse de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?mari\s+de\b/i,type:'spouse',label:'est le mari de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?femme\s+de\b/i,type:'spouse',label:'est la femme de'},
+      {re:/\b(?:est\s+)?(?:un\s+)?allié(?:e)?\s+de\b/i,type:'ally',label:'est allié à'},
+      {re:/\b(?:est\s+)?(?:un\s+)?ennemi(?:e)?\s+de\b/i,type:'enemy',label:'est ennemi de'},
+      {re:/\b(?:est\s+)?(?:un\s+)?ami(?:e)?\s+de\b/i,type:'friend',label:'est ami de'},
+      {re:/\b(?:est\s+)?(?:un\s+)?rival(?:e)?\s+de\b/i,type:'rival',label:'est rival de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?successeur\s+de\b/i,type:'successor',label:'succède à'},
+      {re:/\b(?:également|aussi)\s+connu(?:e)?\s+sous\s+le\s+nom\s+de\b/i,type:'alias',label:'est également connu sous le nom de'},
+      {re:/\b(?:également|aussi)\s+appelé(?:e)?\b/i,type:'alias',label:'est également appelé'},
+      {re:/\b(?:surnommé|surnommée|alias|autrement\s+appelé)\b/i,type:'alias',label:'est surnommé'}
+    ];
+    const escapeRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const found=new Map();
+    for(const sentence of sentenceSplit(text)){
+      const occurrences=[];
+      for(const c of chars){
+        const re=new RegExp('(^|[^\\p{L}\\p{N}])('+escapeRe(c.name)+')(?=$|[^\\p{L}\\p{N}])','giu');
+        let m;
+        while((m=re.exec(sentence))!==null){
+          const start=m.index+m[1].length;
+          occurrences.push({key:characterKey(c.name),name:c.name,start,end:start+m[2].length});
+          if(!m[0].length)re.lastIndex++;
+        }
+      }
+      occurrences.sort((a,b)=>a.start-b.start||(b.end-b.start)-(a.end-a.start));
+      const clean=[];
+      for(const o of occurrences)if(!clean.some(x=>o.start<x.end&&o.end>x.start))clean.push(o);
+      clean.sort((a,b)=>a.start-b.start);
+      for(let i=0;i<clean.length-1;i++){
+        const left=clean[i],right=clean[i+1];
+        if(left.key===right.key)continue;
+        const gap=sentence.slice(left.end,right.start);
+        for(const def of definitions){
+          if(!def.re.test(gap))continue;
+          const source=def.type==='alias'?right:left;
+          const target=def.type==='alias'?left:right;
+          const id=[def.type,source.key,target.key].join('|');
+          if(!found.has(id))found.set(id,{id,type:def.type,label:def.label,source:source.name,target:target.name,evidence:sentence.slice(0,420),count:0});
+          found.get(id).count++;
+          break;
+        }
+      }
+    }
+    return [...found.values()].sort((a,b)=>b.count-a.count).slice(0,80);
+  }
   function renderCharacterTab(p){
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
     const review=p.characterReview,chars=p.analysis.characters||[];
+    review.relations=review.relations||[];
+    review.relationDecisions=review.relationDecisions||{};
+    const suggestions=characterRelationSuggestions(p);
+    const relationLabels={child:'Lien parent-enfant',parent:'Lien parent-enfant',sibling:'Fratrie',spouse:'Union / mariage',ally:'Alliance',enemy:'Inimitié',friend:'Amitié',rival:'Rivalité',successor:'Succession',alias:'Appellation / identité'};
+    const relationCards=suggestions.map(s=>{
+      const state=review.relationDecisions[s.id]||'pending';
+      const saved=review.relations.some(r=>r.id===s.id);
+      return '<article class="relation-suggestion" data-suggestion="'+escapeHTML(s.id)+'"><div class="relation-head"><strong>'+escapeHTML(relationLabels[s.type]||'Lien possible')+'</strong><span class="relation-status">'+(saved?'Confirmé':state==='dismissed'?'Écarté':'À vérifier')+'</span></div><p><b>'+escapeHTML(s.source)+'</b> <span class="relation-arrow">→</span> <b>'+escapeHTML(s.target)+'</b></p><p class="relation-evidence">'+highlightCharacterName(s.evidence,s.source)+' <span class="muted">/</span> '+highlightCharacterName(s.evidence,s.target)+'</p><div class="relation-buttons">'+(saved?'<span class="muted">Lien enregistré</span>':state==='dismissed'?'<span class="muted">Proposition écartée</span>':'<button type="button" data-suggestion-action="accept">Confirmer ce lien</button><button type="button" data-suggestion-action="dismiss">Écarter</button>')+'</div></article>';
+    }).join('');
     const cards=chars.map(c=>{
       const key=characterKey(c.name),decision=review.decisions[key]||'pending';
       const labels={pending:'À examiner',person:'Personnage validé',family:'Famille / groupe',place:'Lieu',exclude:'Exclu'};
@@ -268,8 +334,24 @@
       const familyOptions=chars.filter(x=>characterKey(x.name)!==key&&review.decisions[characterKey(x.name)]==='family').map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(familyTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
       return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+(labels[decision]||labels.pending)+'</span></div><p><b>'+escapeHTML(c.status)+'</b> · confiance '+escapeHTML(c.confidence)+' · '+c.count+' occurrence(s)<br>'+escapeHTML(c.description)+'</p>'+(c.evidence||[]).map(e=>'<blockquote>'+highlightCharacterName(e,c.name)+'</blockquote>').join('')+'<div class="review-actions"><button type="button" data-review="person">Valider comme personnage</button><button type="button" data-review="family">Famille / groupe</button><button type="button" data-review="place">Lieu</button><button type="button" data-review="exclude">Exclure</button></div><div class="review-link"><label>Même personne que</label><select data-alias><option value="">Choisir un autre nom…</option>'+aliasOptions+'</select><button type="button" data-link="alias">Fusionner les appellations</button></div><div class="review-link"><label>Membre de la famille / du groupe</label><select data-family><option value="">Choisir une famille ou un groupe…</option>'+familyOptions+'</select><button type="button" data-link="family">Associer</button></div></article>';
     }).join('');
-    $('tab-characters').innerHTML='<div class="content-card"><h3>Identifier les personnages et leurs liens</h3><p>Tout est analysé localement à partir du roman. Les propositions ne sont pas des certitudes : examine les extraits, puis classe les noms. Tu peux réunir plusieurs appellations d’une même personne ou rattacher un personnage à une famille. Rien n’est fusionné sans ton action.</p><p><b>'+Object.values(review.decisions).filter(x=>x==='person').length+'</b> personnage(s) validé(s) · <b>'+Object.keys(review.aliases).length+'</b> appellation(s) associée(s) · <b>'+Object.keys(review.familyOf).length+'</b> lien(s) familial(aux).</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom potentiel n’a été détecté. Le texte source reste intact.</p></div>')+'</div>';
+    $('tab-characters').innerHTML='<div class="content-card"><h3>Identifier les personnages et leurs liens</h3><p>Tout est analysé localement à partir du roman. Les propositions ne sont pas des certitudes : examine les extraits, puis classe les noms. Tu peux réunir plusieurs appellations d’une même personne ou rattacher un personnage à une famille. Rien n’est fusionné sans ton action.</p><p><b>'+Object.values(review.decisions).filter(x=>x==='person').length+'</b> personnage(s) validé(s) · <b>'+Object.keys(review.aliases).length+'</b> appellation(s) associée(s) · <b>'+Object.keys(review.familyOf).length+'</b> lien(s) familial(aux) · <b>'+review.relations.length+'</b> relation(s) confirmée(s).</p></div><div class="content-card"><h3>Liens repérés automatiquement dans le roman</h3><p>NOVELTOON cherche localement des formulations explicites (par exemple « fils de », « sœur de », « allié de » ou « connu sous le nom de »). Ce sont des indices à vérifier, pas des faits garantis. Les liens ne sont enregistrés qu’après ta confirmation.</p><div class="relation-list">'+(relationCards||'<p class="muted">Aucune formulation de relation explicite n’a été repérée pour le moment. Tu peux toujours créer les liens manuellement ci-dessous.</p>')+'</div></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom potentiel n’a été détecté. Le texte source reste intact.</p></div>')+'</div>';
     $('tab-characters').onclick=async e=>{
+      const suggestionAction=e.target.closest('[data-suggestion-action]');
+      if(suggestionAction){
+        const suggestionCard=suggestionAction.closest('[data-suggestion]');
+        const suggestion=suggestions.find(s=>s.id===suggestionCard?.dataset.suggestion);
+        if(!suggestion)return;
+        if(suggestionAction.dataset.suggestionAction==='accept'){
+          review.relationDecisions[suggestion.id]='accepted';
+          if(!review.relations.some(r=>r.id===suggestion.id))review.relations.push({...suggestion,confirmedAt:new Date().toISOString()});
+          if(suggestion.type==='alias'){
+            review.aliases[characterKey(suggestion.source)]=characterKey(suggestion.target);
+            review.decisions[characterKey(suggestion.source)]='person';
+            review.decisions[characterKey(suggestion.target)]='person';
+          }
+        }else review.relationDecisions[suggestion.id]='dismissed';
+        await saveProject(p);renderCharacterTab(p);toast('Décision enregistrée sur cet appareil.');return;
+      }
       const action=e.target.closest('[data-review],[data-link]');if(!action)return;
       const card=action.closest('[data-character]');if(!card)return;
       const key=card.dataset.character;
