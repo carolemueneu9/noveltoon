@@ -261,24 +261,24 @@
     const chars=(p.analysis?.characters||[]).filter(c=>c.name&&c.name.length>1);
     const text=String(p.sourceText||'');
     const definitions=[
-      {re:/\b(?:est\s+)?(?:le\s+)?fils\s+de\b/i,type:'child',label:'est le fils de'},
-      {re:/\b(?:est\s+)?(?:la\s+)?fille\s+de\b/i,type:'child',label:'est la fille de'},
-      {re:/\b(?:est\s+)?(?:le\s+)?père\s+de\b/i,type:'parent',label:'est le père de'},
-      {re:/\b(?:est\s+)?(?:la\s+)?mère\s+de\b/i,type:'parent',label:'est la mère de'},
-      {re:/\b(?:est\s+)?(?:le\s+)?frère\s+de\b/i,type:'sibling',label:'est le frère de'},
-      {re:/\b(?:est\s+)?(?:la\s+)?sœur\s+de\b/i,type:'sibling',label:'est la sœur de'},
-      {re:/\b(?:est\s+)?(?:l['’])?époux\s+de\b/i,type:'spouse',label:'est l’époux de'},
-      {re:/\b(?:est\s+)?(?:l['’])?épouse\s+de\b/i,type:'spouse',label:'est l’épouse de'},
-      {re:/\b(?:est\s+)?(?:le\s+)?mari\s+de\b/i,type:'spouse',label:'est le mari de'},
-      {re:/\b(?:est\s+)?(?:la\s+)?femme\s+de\b/i,type:'spouse',label:'est la femme de'},
-      {re:/\b(?:est\s+)?(?:un\s+)?allié(?:e)?\s+de\b/i,type:'ally',label:'est allié à'},
-      {re:/\b(?:est\s+)?(?:un\s+)?ennemi(?:e)?\s+de\b/i,type:'enemy',label:'est ennemi de'},
-      {re:/\b(?:est\s+)?(?:un\s+)?ami(?:e)?\s+de\b/i,type:'friend',label:'est ami de'},
-      {re:/\b(?:est\s+)?(?:un\s+)?rival(?:e)?\s+de\b/i,type:'rival',label:'est rival de'},
-      {re:/\b(?:est\s+)?(?:le\s+)?successeur\s+de\b/i,type:'successor',label:'succède à'},
-      {re:/\b(?:également|aussi)\s+connu(?:e)?\s+sous\s+le\s+nom\s+de\b/i,type:'alias',label:'est également connu sous le nom de'},
-      {re:/\b(?:également|aussi)\s+appelé(?:e)?\b/i,type:'alias',label:'est également appelé'},
-      {re:/\b(?:surnommé|surnommée|alias|autrement\s+appelé)\b/i,type:'alias',label:'est surnommé'}
+      {re:/\\b(?:est\\s+)?(?:le\\s+)?fils\\s+de\\b/i,type:'child',label:'est le fils de'},
+      {re:/\\b(?:est\\s+)?(?:la\\s+)?fille\\s+de\\b/i,type:'child',label:'est la fille de'},
+      {re:/\\b(?:est\\s+)?(?:le\\s+)?pere\\s+de\\b/i,type:'parent',label:'est le père de'},
+      {re:/\\b(?:est\\s+)?(?:la\\s+)?mere\\s+de\\b/i,type:'parent',label:'est la mère de'},
+      {re:/\\b(?:est\\s+)?(?:le\\s+)?frere\\s+de\\b/i,type:'sibling',label:'est le frère de'},
+      {re:/\\b(?:est\\s+)?(?:la\\s+)?soeur\\s+de\\b/i,type:'sibling',label:'est la sœur de'},
+      {re:/\\b(?:est\\s+)?(?:l['’])?epoux\\s+de\\b/i,type:'spouse',label:'est l’époux de'},
+      {re:/\\b(?:est\\s+)?(?:l['’])?epouse\\s+de\\b/i,type:'spouse',label:'est l’épouse de'},
+      {re:/\\b(?:est\\s+)?(?:le\\s+)?mari\\s+de\\b/i,type:'spouse',label:'est le mari de'},
+      {re:/\\b(?:est\\s+)?(?:la\\s+)?femme\\s+de\\b/i,type:'spouse',label:'est la femme de'},
+      {re:/\\b(?:est\\s+)?(?:un\\s+)?allie(?:e)?\\s+de\\b/i,type:'ally',label:'est allié à'},
+      {re:/\\b(?:est\\s+)?(?:un\\s+)?ennemi(?:e)?\\s+de\\b/i,type:'enemy',label:'est ennemi de'},
+      {re:/\\b(?:est\\s+)?(?:un\\s+)?ami(?:e)?\\s+de\\b/i,type:'friend',label:'est ami de'},
+      {re:/\\b(?:est\\s+)?(?:un\\s+)?rival(?:e)?\\s+de\\b/i,type:'rival',label:'est rival de'},
+      {re:/\\b(?:est\\s+)?(?:le\\s+)?successeur\\s+de\\b/i,type:'successor',label:'succède à'},
+      {re:/\\b(?:egalement|aussi)\\s+connu(?:e)?\\s+sous\\s+le\\s+nom\\s+de\\b/i,type:'alias',label:'est également connu sous le nom de'},
+      {re:/\\b(?:egalement|aussi)\\s+appele(?:e)?\\b/i,type:'alias',label:'est également appelé'},
+      {re:/\\b(?:surnomme|surnommee|alias|autrement\\s+appele)\\b/i,type:'alias',label:'est surnommé'}
     ];
     const escapeRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const found=new Map();
@@ -300,7 +300,7 @@
       for(let i=0;i<clean.length-1;i++){
         const left=clean[i],right=clean[i+1];
         if(left.key===right.key)continue;
-        const gap=sentence.slice(left.end,right.start);
+        const gap=sentence.slice(left.end,right.start).normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('fr');
         for(const def of definitions){
           if(!def.re.test(gap))continue;
           const source=def.type==='alias'?right:left;
