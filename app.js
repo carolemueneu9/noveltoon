@@ -133,8 +133,8 @@
   function findCharacters(text){
     // Détection prudente d'entités nommées : les majuscules seules ne suffisent jamais.
     const norm = s => s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-    const ignored = new Set(('c|cest|cetait|ce|cet|cette|ces|celui|celle|ceux|celles|aussi|ainsi|alors|apres|avant|avec|au|aux|bien|car|cependant|comme|dans|donc|en|enfin|ensuite|et|jamais|lorsque|mais|meme|moins|neanmoins|or|ou|par|parce|pendant|plus|pour|pourtant|puis|quand|que|quel|quelle|quels|quelles|qui|sans|selon|si|sinon|toutefois|toutes|tous|tres|un|une|des|les|le|la|il|ils|elle|elles|on|nous|vous|je|voici|voila|sur|quant|comment|est|sont|sera|serait|avait|avaient|fait|faire|peut|doit|doivent|tout|toute|toutefois|premier|premiere|second|seconde|chapitre|prologue|epilogue').split('|'));
-    const generic = new Set(('etat|etats|eglise|royaume|empire|republique|principaute|principautes|ville|villes|pays|region|regions|province|provinces|continent|asie|europe|afrique|amerique|italie|france|espagne|allemagne|angleterre|rome|milan|naples|toscane|romagne|territoire|territoires|peuple|peuples|nation|nations|armee|armees|troupes|guerre|paix|fortune|vertu|pouvoir|pouvoirs|gouvernement|gouvernements|senat|cour|couronne|papauté|papauté|cardinal|cardinaux|francais|francaise|italiens|italien|espagnols|espagnol|etranger|etrangers|chretien|chretiente|hommes|homme|femme|femmes|famille|familles|maison|maisons|dynastie|dynasties|clan|clans|partisans|membres|heritiers|ancetres').split('|'));
+    const ignored = new Set(('c|cest|cetait|ce|cet|cette|ces|celui|celle|ceux|celles|aussi|ainsi|alors|apres|avant|avec|au|aux|bien|car|cependant|comme|dans|donc|en|enfin|ensuite|et|jamais|lorsque|mais|meme|moins|neanmoins|or|ou|par|parce|pendant|plus|pour|pourtant|puis|quand|que|quel|quelle|quels|quelles|qui|sans|selon|si|sinon|toutefois|toutes|tous|tres|un|une|des|les|le|la|il|ils|elle|elles|on|nous|vous|je|voici|voila|sur|quant|comment|dailleurs|ailleurs|est|sont|sera|serait|avait|avaient|fait|faire|peut|doit|doivent|tout|toute|toutefois|premier|premiere|second|seconde|chapitre|prologue|epilogue').split('|'));
+    const generic = new Set(('etat|etats|eglise|grece|royaume|empire|republique|principaute|principautes|ville|villes|pays|region|regions|province|provinces|continent|asie|europe|afrique|amerique|italie|france|espagne|allemagne|angleterre|rome|milan|naples|toscane|romagne|territoire|territoires|peuple|peuples|nation|nations|armee|armees|troupes|guerre|paix|fortune|vertu|pouvoir|pouvoirs|gouvernement|gouvernements|senat|cour|couronne|papauté|papauté|cardinal|cardinaux|francais|francaise|italiens|italien|espagnols|espagnol|etranger|etrangers|chretien|chretiente|hommes|homme|femme|femmes|famille|familles|maison|maisons|dynastie|dynasties|clan|clans|partisans|membres|heritiers|ancetres').split('|'));
     const title = /\b(?:roi|reine|prince|princesse|duc|duchesse|comte|comtesse|baron|seigneur|chevalier|empereur|imperatrice|pape|cardinal|president|ministre|general|capitaine|soldat|detective|inspecteur|docteur|medecin|professeur|monsieur|madame|messire|sir|king|queen|duke|emperor|president|doctor|captain|detective)\s+(?:d['’]|de|du|des|la|le)?\s*$/i;
     const roleAfter = /^\s*(?:[,;—-]\s*)?(?:roi|reine|prince|princesse|duc|duchesse|comte|comtesse|empereur|pape|cardinal|general|ministre|fils|fille|frere|soeur|pere|mere|auteur|historien|roi|reine)\b/i;
     const humanVerb = /\b(?:dit|disait|repondit|demanda|cria|murmura|ajouta|declara|ordonna|ecrivit|pensa|regarda|observa|rencontra|suivit|appela|aida|attaqua|defendit|gouverna|regna|naquit|mourut|succeda|partit|arriva|entra|sortit|sourit|pleura|vint|alla|said|replied|asked|shouted|whispered|declared|ordered|thought|looked|met|followed|called|helped|attacked|ruled|died|arrived|entered|left|smiled|walked|conquit|conquiert|imitait|imitera|devint|deviennent|était|fut|sera)\b/i;
@@ -322,16 +322,16 @@
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
     const review=p.characterReview;
     // Clés individuelles : deux fiches ne peuvent jamais partager le même choix.
-    if(review.version!==3){review.decisions={};review.version=3;saveProject(p).catch(()=>{});}
+    if(review.version!==4){review.decisions={};review.version=4;saveProject(p).catch(()=>{});}
     review.decisions=review.decisions||{};
     const chars=p.analysis.characters||[];
     const cards=chars.map((c,index)=>{
-      const key=characterKey(c.name)+'::'+index;
+      const key='candidate-'+index;
       const decision=review.decisions[key]||'pending';
       const label=decision==='person'?'Personnage':decision==='place'?'Lieu':decision==='exclude'?'Exclu':'À vérifier';
       const evidence=(c.evidence||[]).flatMap(sentenceSplit).find(s=>s.toLocaleLowerCase('fr').includes(c.name.toLocaleLowerCase('fr'))) || (c.evidence||[])[0] || '';
       const firstSentence=sentenceSplit(evidence)[0]||evidence;
-      const words=firstSentence.trim().split(/\s+/).filter(Boolean);
+      const words=firstSentence.trim().match(/[^\s]+/gu)||[];
       const shortEvidence=words.length>10?words.slice(0,10).join(' ')+'…':firstSentence;
       return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div>'+(shortEvidence?'<p class="character-context">'+highlightCharacterName(shortEvidence,c.name)+'</p>':'')+'<div class="review-actions"><button type="button" data-review="person" aria-pressed="'+(decision==='person')+'" class="'+(decision==='person'?'selected':'')+'">Personnage</button><button type="button" data-review="place" aria-pressed="'+(decision==='place')+'" class="'+(decision==='place'?'selected':'')+'">Lieu</button><button type="button" data-review="exclude" aria-pressed="'+(decision==='exclude')+'" class="'+(decision==='exclude'?'selected':'')+'">Exclure</button></div></article>';
     }).join('');
