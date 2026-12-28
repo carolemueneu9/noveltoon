@@ -130,88 +130,41 @@
     return chunks.slice(0,10).map((s,i)=>({number:i+1,description:s,visual:i===0?'Plan d’établissement : situer le lieu et l’atmosphère.':i%3===0?'Plan rapproché sur le personnage et son émotion.':'Plan moyen : montrer l’action et la réaction.'}));
   }
   function findCharacters(text){
-    // Détection prudente : une majuscule ou une fréquence élevée ne suffit jamais.
-    // Les lieux, peuples, États et familles sont distingués des personnes.
-    const normalize = value => value.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-    const places = new Set((
-      'Italie|France|Espagne|Allemagne|Suisse|Angleterre|Hongrie|Turquie|Grèce|Empire|'
-      +'Florence|Florentin|Florentins|Venise|Vénitien|Vénitiens|Milan|Milanais|Rome|Romain|Romains|'
-      +'Naples|Napolitain|Napolitains|Pise|Gênes|Génois|Lucques|Sienne|Ferrare|Bologne|'
-      +'Rimini|Urbino|Pérouse|Forli|Forlì|Imola|Faenza|Ravenne|Plaisance|Parme|'
-      +'Lombardie|Toscane|Romagne|Ombrie|Ligurie|Sicile|Sardaigne|Calabre|Pouilles|'
-      +'Aragon|Castille|Navarre|Catalogne|Provence|Bourgogne|Gascogne|Normandie|Bretagne|'
-      +'Vatican|Tibre|Rubicon|Adriatique|Méditerranée|Autriche|Bohême|Pologne|Russie|Dalmatie|'
-      +'Alexandrie|Égypte|Syrie|Jérusalem|Constantinople|Pistoie|Arezzo|Cortone|Volterra|'
-      +'Camerino|Piombino|Pesaro|Cesena|Carpi|Mantoue|Grèce|'
-    ).split('|').filter(Boolean).map(normalize));
-    const sentenceStarters = new Set((
-      "C'est|C’était|C'etait|Ceci|Cela|Ce|Cet|Cette|Ces|Celui|Celle|Ceux|Celles|"
-      +"Aussi|Ainsi|Alors|Après|Avant|Avec|Au|Aux|Bien|Car|Cependant|Comme|D'ailleurs|"
-      +"Dans|Donc|En|Enfin|Ensuite|Et|Jamais|Lorsque|Mais|Même|Moins|Néanmoins|Or|"
-      +"Où|Par|Parce|Pendant|Plus|Pour|Pourtant|Puis|Quand|Que|Quel|Quelle|Quels|"
-      +"Quelles|Qui|Sans|Selon|Si|Sinon|Toutefois|Toutes|Tous|Très|Un|Une|Des|Les|"
-      +"Le|La|Il|Ils|Elle|Elles|On|Nous|Vous|Je|Jusque|"
-    ).split('|').filter(Boolean).map(normalize));
-    const knownPeople = new Set((
-      'Machiavel|Nicolas Machiavel|César Borgia|Cesare Borgia|Alexandre VI|Alexandre|'
-      +'Jules II|Jules|Louis XII|Louis|Ferdinand d’Aragon|Ferdinand|Maximilien|Maximilien Ier|'
-      +'Ludovic le More|Ludovic Sforza|Francesco Sforza|Guidobaldo|Guidobaldo d’Urbino|'
-      +'Giovanni|Catherine Sforza|Oliverotto da Fermo|Agathocle|Agathocles|Darius|David|'
-      +'Moïse|Moise|Romulus|Thésée|Thesee|Hiéron|Hieron|Sextus|Valentino|'
-    ).split('|').map(normalize));
-    const knownFamilies = new Set(['orsini','colonna','sforza','borgia']);
-    const humanClues = /\b(?:dit|disait|répondit|répond|écrivit|écrit|ordonna|commande|conseilla|demanda|ajouta|pensa|jugea|appela|rencontra|envoya|naquit|mourut|succéda|gouverna|régna|combattit|attaqua|défendit|s'allia|trahit|duc|duchesse|roi|reine|prince|princesse|pape|cardinal|seigneur|capitaine|condottiere|empereur|souverain|monarque)\b/i;
-    const personRelation = /\b(?:le|du|au|pape|roi|duc|prince|seigneur|cardinal)\s+(?:\w+\s+){0,2}$/i;
-    const familyClue = /\b(?:famille|maison|clan|troupes|partisans|membres|seigneurs)\s+(?:des|de|d['’])\s*$/i;
-    const tokenPattern = /[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}(?:\s+(?:d['’]|de|du|des|la|le|di|da|del)\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}|\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}){0,2}/g;
-    const candidates = new Map();
-    const sentences = sentenceSplit(text);
-    for(const sentence of sentences){
-      for(const match of sentence.matchAll(tokenPattern)){
-        const name = match[0].replace(/\s+/g,' ').trim();
-        const first = name.split(/\s+/)[0];
-        const key = normalize(name);
-        const firstKey = normalize(first);
-        if(sentenceStarters.has(firstKey) || name.length < 3) continue;
-        const parts = name.split(/\s+/).map(normalize);
-        if(places.has(key) || parts.some(part => places.has(part))) continue;
-        // Les mots avec apostrophe en tête de phrase (« C'est ») ne sont pas des noms.
-        if(/^[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ]['’]/.test(name)) continue;
-        const before = sentence.slice(Math.max(0,match.index-65),match.index);
-        const after = sentence.slice(match.index+name.length,match.index+name.length+65);
-        const isKnown = knownPeople.has(key) || knownPeople.has(firstKey);
-        const isFamily = knownFamilies.has(key) || knownFamilies.has(firstKey) ||
-          (/\b(?:les|des|aux)\s+$/i.test(before) && knownFamilies.has(firstKey));
-        const hasHumanTitle = /\b(?:roi|reine|duc|duchesse|prince|princesse|pape|cardinal|empereur|seigneur|capitaine|condottiere|monarque)\s+(?:d['’]\s*)?$/i.test(before);
-        const hasHumanVerb = humanClues.test(after) || humanClues.test(before);
-        const hasFamilyContext = familyClue.test(before) || /\b(?:famille|maison|clan)\s+(?:des|de|d['’])\s*$/i.test(before);
-        const sentenceStart = sentence.slice(0,match.index).trim().length === 0;
-        // Un nom inconnu placé en début de phrase doit avoir un indice humain explicite.
-        if(!isKnown && !isFamily && sentenceStart && !hasHumanTitle && !hasHumanVerb && !hasFamilyContext) continue;
-        // Une occurrence isolée sans indice humain n'est pas proposée.
-        if(!isKnown && !isFamily && !hasHumanTitle && !hasHumanVerb && !hasFamilyContext) continue;
-        const type = isFamily || hasFamilyContext ? 'Famille ou lignée' : 'Personne probable';
-        if(!candidates.has(key)) candidates.set(key,{name,count:0,type,known:isKnown,evidence:[],strong:0});
-        const item = candidates.get(key);
-        item.count++;
-        if(isKnown || hasHumanTitle || hasHumanVerb) item.strong++;
-        if(item.evidence.length<3 && !item.evidence.includes(sentence)) item.evidence.push(sentence.slice(0,300));
+    // Analyse générique : aucune liste propre à un roman, une époque ou un univers.
+    const norm = s => s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const starters = new Set(('c est|c etait|ceci|cela|ce|cet|cette|ces|celui|celle|ceux|celles|aussi|ainsi|alors|apres|avant|avec|au|aux|bien|car|cependant|comme|dans|donc|en|enfin|ensuite|et|jamais|lorsque|mais|meme|moins|neanmoins|or|ou|par|parce|pendant|plus|pour|pourtant|puis|quand|que|quel|quelle|quels|quelles|qui|sans|selon|si|sinon|toutefois|toutes|tous|tres|un|une|des|les|le|la|il|ils|elle|elles|on|nous|vous|je|voici|voila').split('|'));
+    const title = /\b(roi|reine|prince|princesse|duc|duchesse|comte|comtesse|baron|seigneur|chevalier|empereur|imperatrice|pape|cardinal|president|ministre|general|capitaine|soldat|detective|inspecteur|docteur|medecin|professeur|monsieur|madame|king|queen|duke|emperor|president|doctor|captain|detective)\b/i;
+    const action = /\b(dit|disait|repondit|demanda|cria|murmura|ajouta|declara|ordonna|ecrivit|pensa|regarda|observa|rencontra|suivit|appela|aida|attaqua|defendit|gouverna|regna|naquit|mourut|succeda|partit|arriva|entra|sortit|sourit|pleura|vint|alla|said|replied|asked|shouted|whispered|declared|ordered|thought|looked|met|followed|called|helped|attacked|ruled|died|arrived|entered|left|smiled|walked)\b/i;
+    const pronoun = /\b(il|elle|ils|elles|lui|leur|son|sa|ses|he|she|they|him|her|his|their)\b/i;
+    const placeBefore = /\b(a|au|aux|en|dans|vers|depuis|from|in|into|at|to|near)\s*$/i;
+    const placeAfter = /\b(ville|village|pays|region|province|royaume|empire|continent|ile|montagne|riviere|fleuve|mer|ocean|capitale|territoire|city|town|country|region|kingdom|island|mountain|river|sea|capital|territory)\b/i;
+    const family = /\b(famille|maison|dynastie|clan|lignee|descendance|ancetres|heritiers|troupes|partisans|membres|family|house|dynasty|clan|lineage|ancestors|heirs|followers)\s+(de|du|des|d['’]|of|the)\s*$/i;
+    const group = /\b(les|des|aux|the)\s*$/i;
+    const pattern = /[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}(?:\s+(?:d['’]|de|du|des|la|le|di|da|del|van|von|of)\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}|\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}){0,2}/g;
+    const found = new Map();
+    for(const sentence of sentenceSplit(text)){
+      for(const m of sentence.matchAll(pattern)){
+        const name=m[0].replace(/\s+/g,' ').trim(), key=norm(name), first=norm(name.split(/\s+/)[0]);
+        if(starters.has(first)||name.length<3||/^[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ]['’]/.test(name)) continue;
+        const before=sentence.slice(Math.max(0,m.index-90),m.index), after=sentence.slice(m.index+name.length,m.index+name.length+100);
+        const starts=!sentence.slice(0,m.index).trim();
+        const hasTitle=title.test(before), hasAction=action.test(before)||action.test(after), hasPronoun=pronoun.test(after);
+        const isFamily=family.test(before);
+        const geographic=placeBefore.test(before)||placeAfter.test(after);
+        if(geographic&&!hasTitle&&!hasAction) continue;
+        if(starts&&!hasTitle&&!hasAction&&!hasPronoun&&!isFamily) continue;
+        if(!hasTitle&&!hasAction&&!hasPronoun&&!isFamily) continue;
+        if(!found.has(key)) found.set(key,{name,count:0,group:isFamily||group.test(before),strong:0,evidence:[]});
+        const item=found.get(key); item.count++; if(hasTitle||hasAction)item.strong++;
+        if(item.evidence.length<3&&!item.evidence.includes(sentence))item.evidence.push(sentence.slice(0,320));
       }
     }
-    return [...candidates.values()].map(item=>{
-      const confidence = item.known ? 'Élevée' : item.strong>=2 ? 'Moyenne' : 'À confirmer';
-      return {
-        name:item.name,count:item.count,type:item.type,
-        status:item.type==='Famille ou lignée' ? item.type : (item.known || item.strong>=2 ? 'Personne probable' : 'À vérifier'),
-        confidence:item.known ? 'Élevée' : item.strong>=2 ? 'Moyenne' : 'Faible',
-        evidence:item.evidence,
-        description:item.known
-          ? 'Personnage historique connu ; son identité doit être confirmée selon le passage et l’édition.'
-          : item.type==='Famille ou lignée'
-            ? 'Nom collectif ou dynastique : conservé séparément des personnages individuels.'
-            : 'Candidat retenu grâce au contexte humain du passage, et non à sa seule fréquence.'
-      };
-    }).sort((a,b)=>(a.status==='Personne probable'?0:a.type==='Famille ou lignée'?1:2)-(b.status==='Personne probable'?0:b.type==='Famille ou lignée'?1:2)||b.count-a.count).slice(0,40);
+    return [...found.values()].map(x=>({
+      name:x.name,count:x.count,type:x.group?'Famille ou groupe':'Personne possible',
+      status:x.group?'Famille ou groupe':x.strong>=2?'Personne probable':'À vérifier',
+      confidence:x.strong>=2?'Moyenne':'Faible',evidence:x.evidence,
+      description:x.group?'Le nom apparaît dans un contexte collectif ou familial.':x.strong>=2?'Plusieurs indices d’action ou de fonction humaine ont été repérés.':'Un indice humain a été repéré ; vérification nécessaire.'
+    })).sort((a,b)=>(a.status==='Personne probable'?0:a.type==='Famille ou groupe'?1:2)-(b.status==='Personne probable'?0:b.type==='Famille ou groupe'?1:2)||b.count-a.count).slice(0,60);
   }
   function analyze(text,chapters){
     const scenes=makeScenes(chapters);const words=text.trim().split(/\s+/).filter(Boolean).length;
