@@ -195,7 +195,7 @@
     if(!selectedFile)return;const btn=$('import-button');btn.disabled=true;btn.textContent='Lecture et analyse du roman…';$('import-error').textContent='';
     try{
       const raw=await extractText(selectedFile);const text=cleanText(raw);if(text.length<80)throw new Error('Le fichier contient trop peu de texte exploitable.');
-      const chapters=splitChapters(text);const analysis=analyze(text,chapters);analysis.chapterTargetWords=CHAPTER_TARGET_WORDS;analysis.chapterCountEstimated=chapters.some(c=>c.estimated);
+      const chapters=splitChapters(text);const analysis=analyze(text,chapters);analysis.internalRelations=characterRelationSuggestions({sourceText:text,analysis});analysis.chapterTargetWords=CHAPTER_TARGET_WORDS;analysis.chapterCountEstimated=chapters.some(c=>c.estimated);
       const project={id:uid(),title:$('novel-title').value.trim(),fileName:selectedFile.name,fileSize:selectedFile.size,style:$('art-style').value,mode:$('adaptation-mode').value,createdAt:new Date().toISOString(),sourceText:text,chapters,analysis};
       await saveProject(project);currentProjectId=project.id;selectedFile=null;$('novel-file').value='';$('file-name').textContent='';$('novel-title').value='';validateImport();await renderLibrary();await openStudio(project.id);toast('Roman importé et analysé sur cet appareil.');
     }catch(err){$('import-error').textContent=err.message||'Une erreur est survenue pendant l’import.';}
@@ -316,61 +316,27 @@
   }
   function renderCharacterTab(p){
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
-    const review=p.characterReview,chars=p.analysis.characters||[];
-    review.relations=review.relations||[];
-    review.relationDecisions=review.relationDecisions||{};
-    const suggestions=characterRelationSuggestions(p);
-    const relationLabels={child:'Lien parent-enfant',parent:'Lien parent-enfant',sibling:'Fratrie',spouse:'Union / mariage',ally:'Alliance',enemy:'Inimitié',friend:'Amitié',rival:'Rivalité',successor:'Succession',alias:'Appellation / identité'};
-    const relationCards=suggestions.map(s=>{
-      const state=review.relationDecisions[s.id]||'pending';
-      const saved=review.relations.some(r=>r.id===s.id);
-      return '<article class="relation-suggestion" data-suggestion="'+escapeHTML(s.id)+'"><div class="relation-head"><strong>'+escapeHTML(relationLabels[s.type]||'Lien possible')+'</strong><span class="relation-status">'+(saved?'Confirmé':state==='dismissed'?'Écarté':'À vérifier')+'</span></div><p><b>'+escapeHTML(s.source)+'</b> <span class="relation-arrow">→</span> <b>'+escapeHTML(s.target)+'</b></p><p class="relation-evidence">'+highlightCharacterName(s.evidence,s.source)+' <span class="muted">/</span> '+highlightCharacterName(s.evidence,s.target)+'</p><div class="relation-buttons">'+(saved?'<span class="muted">Lien enregistré</span>':state==='dismissed'?'<span class="muted">Proposition écartée</span>':'<button type="button" data-suggestion-action="accept">Confirmer ce lien</button><button type="button" data-suggestion-action="dismiss">Écarter</button>')+'</div></article>';
-    }).join('');
+    const review=p.characterReview;
+    review.decisions=review.decisions||{};
+    const chars=p.analysis.characters||[];
     const cards=chars.map(c=>{
       const key=characterKey(c.name),decision=review.decisions[key]||'pending';
-      const labels={pending:'À examiner',person:'Personnage validé',family:'Famille / groupe',place:'Lieu',exclude:'Exclu'};
-      const aliasTarget=review.aliases[key]||'',familyTarget=review.familyOf[key]||'';
-      const aliasOptions=chars.filter(x=>characterKey(x.name)!==key).map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(aliasTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
-      const familyOptions=chars.filter(x=>characterKey(x.name)!==key&&review.decisions[characterKey(x.name)]==='family').map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(familyTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
-      return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+(labels[decision]||labels.pending)+'</span></div><p><b>'+escapeHTML(c.status)+'</b> · confiance '+escapeHTML(c.confidence)+' · '+c.count+' occurrence(s)<br>'+escapeHTML(c.description)+'</p>'+(c.evidence||[]).map(e=>'<blockquote>'+highlightCharacterName(e,c.name)+'</blockquote>').join('')+'<div class="review-actions"><button type="button" data-review="person">Valider comme personnage</button><button type="button" data-review="family">Famille / groupe</button><button type="button" data-review="place">Lieu</button><button type="button" data-review="exclude">Exclure</button></div><div class="review-link"><label>Même personne que</label><select data-alias><option value="">Choisir un autre nom…</option>'+aliasOptions+'</select><button type="button" data-link="alias">Fusionner les appellations</button></div><div class="review-link"><label>Membre de la famille / du groupe</label><select data-family><option value="">Choisir une famille ou un groupe…</option>'+familyOptions+'</select><button type="button" data-link="family">Associer</button></div></article>';
+      const label=decision==='person'?'Personnage':decision==='place'?'Lieu':'À vérifier';
+      return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div><div class="review-actions"><button type="button" data-review="person">Personnage</button><button type="button" data-review="place">Lieu</button></div></article>';
     }).join('');
-    $('tab-characters').innerHTML='<div class="content-card"><h3>Identifier les personnages et leurs liens</h3><p>Tout est analysé localement à partir du roman. Les propositions ne sont pas des certitudes : examine les extraits, puis classe les noms. Tu peux réunir plusieurs appellations d’une même personne ou rattacher un personnage à une famille. Rien n’est fusionné sans ton action.</p><p><b>'+Object.values(review.decisions).filter(x=>x==='person').length+'</b> personnage(s) validé(s) · <b>'+Object.keys(review.aliases).length+'</b> appellation(s) associée(s) · <b>'+Object.keys(review.familyOf).length+'</b> lien(s) familial(aux) · <b>'+review.relations.length+'</b> relation(s) confirmée(s).</p></div><div class="content-card"><h3>Liens repérés automatiquement dans le roman</h3><p>NOVELTOON cherche localement des formulations explicites (par exemple « fils de », « sœur de », « allié de » ou « connu sous le nom de »). Ce sont des indices à vérifier, pas des faits garantis. Les liens ne sont enregistrés qu’après ta confirmation.</p><div class="relation-list">'+(relationCards||'<p class="muted">Aucune formulation de relation explicite n’a été repérée pour le moment. Tu peux toujours créer les liens manuellement ci-dessous.</p>')+'</div></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom potentiel n’a été détecté. Le texte source reste intact.</p></div>')+'</div>';
+    $('tab-characters').innerHTML='<div class="content-card"><h3>Vérifier les noms</h3><p>Indique simplement si chaque nom désigne un personnage ou un lieu. Le reste est analysé automatiquement en arrière-plan.</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom à vérifier pour le moment.</p></div>')+'</div>';
     $('tab-characters').onclick=async e=>{
-      const suggestionAction=e.target.closest('[data-suggestion-action]');
-      if(suggestionAction){
-        const suggestionCard=suggestionAction.closest('[data-suggestion]');
-        const suggestion=suggestions.find(s=>s.id===suggestionCard?.dataset.suggestion);
-        if(!suggestion)return;
-        if(suggestionAction.dataset.suggestionAction==='accept'){
-          review.relationDecisions[suggestion.id]='accepted';
-          if(!review.relations.some(r=>r.id===suggestion.id))review.relations.push({...suggestion,confirmedAt:new Date().toISOString()});
-          if(suggestion.type==='alias'){
-            review.aliases[characterKey(suggestion.source)]=characterKey(suggestion.target);
-            review.decisions[characterKey(suggestion.source)]='person';
-            review.decisions[characterKey(suggestion.target)]='person';
-          }
-        }else review.relationDecisions[suggestion.id]='dismissed';
-        await saveProject(p);renderCharacterTab(p);toast('Décision enregistrée sur cet appareil.');return;
-      }
-      const action=e.target.closest('[data-review],[data-link]');if(!action)return;
-      const card=action.closest('[data-character]');if(!card)return;
-      const key=card.dataset.character;
-      if(action.dataset.review)review.decisions[key]=action.dataset.review;
-      if(action.dataset.link==='alias'){
-        const target=card.querySelector('[data-alias]')?.value;
-        if(!target||target===key){toast('Choisis un autre nom pour créer cette association.');return;}
-        review.aliases[key]=target;review.decisions[key]=review.decisions[key]||'person';review.decisions[target]=review.decisions[target]||'person';
-      }
-      if(action.dataset.link==='family'){
-        const target=card.querySelector('[data-family]')?.value;
-        if(!target){toast('Choisis d’abord une famille ou un groupe.');return;}
-        review.familyOf[key]=target;
-      }
-      await saveProject(p);renderCharacterTab(p);toast('Classement enregistré sur cet appareil.');
+      const action=e.target.closest('[data-review]');
+      if(!action)return;
+      const card=action.closest('[data-character]');
+      if(!card)return;
+      review.decisions[card.dataset.character]=action.dataset.review;
+      await saveProject(p);
+      renderCharacterTab(p);
     };
   }
   async function openStudio(id){
-    const p=await getProject(id);if(!p)return;currentProjectId=id;$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
+    const p=await getProject(id);if(!p)return;currentProjectId=id;if(!p.analysis.internalRelations){p.analysis.internalRelations=characterRelationSuggestions(p);await saveProject(p);}$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
     $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage automatique vise environ 1 200 mots par chapitre et privilégie les fins de paragraphes et de phrases. '+(p.analysis.chapterCountEstimated?'Les chapitres sont des propositions estimées à partir de la structure du texte, pas des chapitres narratifs vérifiés par une IA.':'Des titres de chapitres explicites ont été repérés dans le manuscrit.')+'</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
     renderCharacterTab(p);
     $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. Les coupures tiennent compte des séparateurs visibles, de certaines transitions temporelles et de la longueur des paragraphes. Les limites restent heuristiques : elles ne remplacent pas une analyse narrative par IA.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+' · '+s.wordCount+' mots</strong><p>'+escapeHTML(s.boundaryReason)+' — '+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
