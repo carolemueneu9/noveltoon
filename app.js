@@ -230,10 +230,42 @@
       });
     });
   }
+  function characterKey(name){return String(name||'').toLocaleLowerCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();}
+  function renderCharacterTab(p){
+    p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
+    const review=p.characterReview, chars=p.analysis.characters||[];
+    const options=chars.map(c=>'<option value="'+escapeHTML(characterKey(c.name))+'">'+escapeHTML(c.name)+'</option>').join('');
+    const cards=chars.map(c=>{
+      const key=characterKey(c.name),decision=review.decisions[key]||'pending';
+      const decisionLabel={pending:'À examiner',person:'Personnage validé',family:'Famille / groupe',place:'Lieu',exclude:'Exclu'}[decision]||'À examiner';
+      const aliasTarget=review.aliases[key]||'',familyTarget=review.familyOf[key]||'';
+      const aliasOptions=chars.filter(x=>characterKey(x.name)!==key).map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(aliasTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
+      const familyOptions=chars.filter(x=>characterKey(x.name)!==key && (review.decisions[characterKey(x.name)]==='family')).map(x=>'<option value="'+escapeHTML(characterKey(x.name))+'" '+(familyTarget===characterKey(x.name)?'selected':'')+'>'+escapeHTML(x.name)+'</option>').join('');
+      return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+decisionLabel+'</span></div><p><b>'+escapeHTML(c.status)+'</b> · confiance '+escapeHTML(c.confidence)+' · '+c.count+' occurrence(s)<br>'+escapeHTML(c.description)+'</p>'+(c.evidence||[]).map(e=>'<blockquote>'+escapeHTML(e)+'</blockquote>').join('')+'<div class="review-actions"><button type="button" data-review="person">Valider comme personnage</button><button type="button" data-review="family">Famille / groupe</button><button type="button" data-review="place">Lieu</button><button type="button" data-review="exclude">Exclure</button></div><div class="review-link"><label>Même personne que</label><select data-alias><option value="">Choisir un autre nom…</option>'+aliasOptions+'</select><button type="button" data-link="alias">Fusionner les appellations</button></div><div class="review-link"><label>Membre de la famille / du groupe</label><select data-family><option value="">Choisir une famille ou un groupe…</option>'+familyOptions+'</select><button type="button" data-link="family">Associer</button></div></article>';
+    }).join('');
+    $('tab-characters').innerHTML='<div class="content-card"><h3>Identifier les personnages et leurs liens</h3><p>Tout est analysé localement à partir du roman. Les propositions ne sont pas des certitudes : examine les extraits, puis classe les noms. Tu peux aussi réunir plusieurs appellations d’une même personne ou rattacher un personnage à une famille. Rien n’est fusionné sans ton action.</p><p><b>'+Object.values(review.decisions).filter(x=>x==='person').length+'</b> personnage(s) validé(s) · <b>'+Object.keys(review.aliases).length+'</b> appellation(s) associée(s) · <b>'+Object.keys(review.familyOf).length+'</b> lien(s) familial(aux).</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom potentiel n’a été détecté. Le texte source reste intact.</p></div>')+'</div>';
+    $('tab-characters').onclick=async e=>{
+      const action=e.target.closest('[data-review],[data-link]');if(!action)return;
+      const card=action.closest('[data-character]');if(!card)return;
+      const key=card.dataset.character;
+      if(action.dataset.review){review.decisions[key]=action.dataset.review;}
+      if(action.dataset.link==='alias'){
+        const target=card.querySelector('[data-alias]')?.value;
+        if(!target||target===key){toast('Choisis un autre nom pour créer cette association.');return;}
+        review.aliases[key]=target;review.decisions[key]=review.decisions[key]||'person';review.decisions[target]=review.decisions[target]||'person';
+      }
+      if(action.dataset.link==='family'){
+        const target=card.querySelector('[data-family]')?.value;
+        if(!target){toast('Choisis d’abord une famille ou un groupe.');return;}
+        review.familyOf[key]=target;
+      }
+      await saveProject(p);renderCharacterTab(p);toast('Classement enregistré sur cet appareil.');
+    };
+  }
   async function openStudio(id){
     const p=await getProject(id);if(!p)return;currentProjectId=id;$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
     $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage automatique vise environ 1 200 mots par chapitre et privilégie les fins de paragraphes et de phrases. '+(p.analysis.chapterCountEstimated?'Les chapitres sont des propositions estimées à partir de la structure du texte, pas des chapitres narratifs vérifiés par une IA.':'Des titres de chapitres explicites ont été repérés dans le manuscrit.')+'</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
-    $('tab-characters').innerHTML='<div class="content-card"><h3>Personnes et personnages possibles</h3><p>Les noms géographiques fréquents (villes, pays et régions) sont filtrés. Les autres noms sont classés selon leur fréquence et leur contexte. Cette détection reste automatique : vérifie les extraits avant de valider un personnage.</p></div><div class="character-list">'+(p.analysis.characters.length?p.analysis.characters.map(c=>'<div class="character"><strong>'+escapeHTML(c.name)+'</strong><p><b>'+escapeHTML(c.status)+'</b> · confiance '+escapeHTML(c.confidence)+'<br>Occurrences : '+c.count+'<br>'+escapeHTML(c.description)+'</p>'+(c.evidence||[]).map(e=>'<blockquote>'+escapeHTML(e)+'</blockquote>').join('')+'</div>').join(''):'<div class="content-card"><p>Aucune personne récurrente suffisamment identifiable. Cela ne signifie pas qu’il n’y a aucun personnage : la détection préfère ne pas inventer.</p></div>')+'</div>';
+    renderCharacterTab(p);
     $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. Les coupures tiennent compte des séparateurs visibles, de certaines transitions temporelles et de la longueur des paragraphes. Les limites restent heuristiques : elles ne remplacent pas une analyse narrative par IA.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+' · '+s.wordCount+' mots</strong><p>'+escapeHTML(s.boundaryReason)+' — '+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
     $('tab-source').innerHTML='<div class="content-card"><h3>Texte extrait · '+p.analysis.wordCount.toLocaleString('fr-FR')+' mots</h3><p>Ce contenu est stocké dans la base locale de ce navigateur. Il n’est pas envoyé dans le dépôt GitHub.</p></div><pre class="source-text">'+escapeHTML(p.sourceText)+'</pre>';
     document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='overview'));document.querySelectorAll('.tab-panel').forEach(t=>t.classList.toggle('active',t.id==='tab-overview'));showView('studio');
