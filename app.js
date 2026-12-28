@@ -300,7 +300,7 @@
       for(let i=0;i<clean.length-1;i++){
         const left=clean[i],right=clean[i+1];
         if(left.key===right.key)continue;
-        const gap=sentence.slice(left.end,right.start).normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('fr');
+        const gap=sentence.slice(left.end,right.start).normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('fr');
         for(const def of definitions){
           if(!def.re.test(gap))continue;
           const source=def.type==='alias'?right:left;
