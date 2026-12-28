@@ -261,24 +261,24 @@
     const chars=(p.analysis?.characters||[]).filter(c=>c.name&&c.name.length>1);
     const text=String(p.sourceText||'');
     const definitions=[
-      {re:/\\b(?:est\\s+)?(?:le\\s+)?fils\\s+de\\b/i,type:'child',label:'est le fils de'},
-      {re:/\\b(?:est\\s+)?(?:la\\s+)?fille\\s+de\\b/i,type:'child',label:'est la fille de'},
-      {re:/\\b(?:est\\s+)?(?:le\\s+)?pere\\s+de\\b/i,type:'parent',label:'est le père de'},
-      {re:/\\b(?:est\\s+)?(?:la\\s+)?mere\\s+de\\b/i,type:'parent',label:'est la mère de'},
-      {re:/\\b(?:est\\s+)?(?:le\\s+)?frere\\s+de\\b/i,type:'sibling',label:'est le frère de'},
-      {re:/\\b(?:est\\s+)?(?:la\\s+)?soeur\\s+de\\b/i,type:'sibling',label:'est la sœur de'},
-      {re:/\\b(?:est\\s+)?(?:l['’])?epoux\\s+de\\b/i,type:'spouse',label:'est l’époux de'},
-      {re:/\\b(?:est\\s+)?(?:l['’])?epouse\\s+de\\b/i,type:'spouse',label:'est l’épouse de'},
-      {re:/\\b(?:est\\s+)?(?:le\\s+)?mari\\s+de\\b/i,type:'spouse',label:'est le mari de'},
-      {re:/\\b(?:est\\s+)?(?:la\\s+)?femme\\s+de\\b/i,type:'spouse',label:'est la femme de'},
-      {re:/\\b(?:est\\s+)?(?:un\\s+)?allie(?:e)?\\s+de\\b/i,type:'ally',label:'est allié à'},
-      {re:/\\b(?:est\\s+)?(?:un\\s+)?ennemi(?:e)?\\s+de\\b/i,type:'enemy',label:'est ennemi de'},
-      {re:/\\b(?:est\\s+)?(?:un\\s+)?ami(?:e)?\\s+de\\b/i,type:'friend',label:'est ami de'},
-      {re:/\\b(?:est\\s+)?(?:un\\s+)?rival(?:e)?\\s+de\\b/i,type:'rival',label:'est rival de'},
-      {re:/\\b(?:est\\s+)?(?:le\\s+)?successeur\\s+de\\b/i,type:'successor',label:'succède à'},
-      {re:/\\b(?:egalement|aussi)\\s+connu(?:e)?\\s+sous\\s+le\\s+nom\\s+de\\b/i,type:'alias',label:'est également connu sous le nom de'},
-      {re:/\\b(?:egalement|aussi)\\s+appele(?:e)?\\b/i,type:'alias',label:'est également appelé'},
-      {re:/\\b(?:surnomme|surnommee|alias|autrement\\s+appele)\\b/i,type:'alias',label:'est surnommé'}
+      {re:/\b(?:est\s+)?(?:le\s+)?fils\s+de\b/i,type:'child',label:'est le fils de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?fille\s+de\b/i,type:'child',label:'est la fille de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?pere\s+de\b/i,type:'parent',label:'est le père de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?mere\s+de\b/i,type:'parent',label:'est la mère de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?frere\s+de\b/i,type:'sibling',label:'est le frère de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?soeur\s+de\b/i,type:'sibling',label:'est la sœur de'},
+      {re:/\b(?:est\s+)?(?:l['’])?epoux\s+de\b/i,type:'spouse',label:'est l’époux de'},
+      {re:/\b(?:est\s+)?(?:l['’])?epouse\s+de\b/i,type:'spouse',label:'est l’épouse de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?mari\s+de\b/i,type:'spouse',label:'est le mari de'},
+      {re:/\b(?:est\s+)?(?:la\s+)?femme\s+de\b/i,type:'spouse',label:'est la femme de'},
+      {re:/\b(?:est\s+)?(?:un\s+)?allie(?:e)?\s+de\b/i,type:'ally',label:'est allié à'},
+      {re:/\b(?:est\s+)?(?:un\s+)?ennemi(?:e)?\s+de\b/i,type:'enemy',label:'est ennemi de'},
+      {re:/\b(?:est\s+)?(?:un\s+)?ami(?:e)?\s+de\b/i,type:'friend',label:'est ami de'},
+      {re:/\b(?:est\s+)?(?:un\s+)?rival(?:e)?\s+de\b/i,type:'rival',label:'est rival de'},
+      {re:/\b(?:est\s+)?(?:le\s+)?successeur\s+de\b/i,type:'successor',label:'succède à'},
+      {re:/\b(?:egalement|aussi)\s+connu(?:e)?\s+sous\s+le\s+nom\s+de\b/i,type:'alias',label:'est également connu sous le nom de'},
+      {re:/\b(?:egalement|aussi)\s+appele(?:e)?\b/i,type:'alias',label:'est également appelé'},
+      {re:/\b(?:surnomme|surnommee|alias|autrement\s+appele)\b/i,type:'alias',label:'est surnommé'}
     ];
     const escapeRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const found=new Map();
