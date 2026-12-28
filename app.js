@@ -321,8 +321,10 @@
     const chars=p.analysis.characters||[];
     const cards=chars.map(c=>{
       const key=characterKey(c.name),decision=review.decisions[key]||'pending';
-      const label=decision==='person'?'Personnage':decision==='place'?'Lieu':'À vérifier';
-      return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div><div class="review-actions"><button type="button" data-review="person">Personnage</button><button type="button" data-review="place">Lieu</button></div></article>';
+      const label=decision==='person'?'Personnage':decision==='place'?'Lieu':decision==='exclude'?'Exclu':'À vérifier';
+      const evidence=(c.evidence||[]).flatMap(sentenceSplit).find(s=>s.toLocaleLowerCase('fr').includes(c.name.toLocaleLowerCase('fr'))) || (c.evidence||[])[0] || '';
+      const shortEvidence=evidence.length>180?evidence.slice(0,177).trimEnd()+'…':evidence;
+      return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div>'+(shortEvidence?'<p class="character-context">'+highlightCharacterName(shortEvidence,c.name)+'</p>':'')+'<div class="review-actions"><button type="button" data-review="person">Personnage</button><button type="button" data-review="place">Lieu</button><button type="button" data-review="exclude">Exclure</button></div></article>';
     }).join('');
     $('tab-characters').innerHTML='<div class="content-card"><h3>Vérifier les noms</h3><p>Indique simplement si chaque nom désigne un personnage ou un lieu. Le reste est analysé automatiquement en arrière-plan.</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom à vérifier pour le moment.</p></div>')+'</div>';
     $('tab-characters').onclick=async e=>{
