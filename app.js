@@ -331,14 +331,21 @@
       const label=decision==='person'?'Personnage':decision==='place'?'Lieu':decision==='exclude'?'Exclu':'À vérifier';
       const evidence=(c.evidence||[]).flatMap(sentenceSplit).find(s=>s.toLocaleLowerCase('fr').includes(c.name.toLocaleLowerCase('fr'))) || (c.evidence||[])[0] || '';
       const firstSentence=sentenceSplit(evidence)[0]||evidence;
-      const words=firstSentence.trim().match(/[^\s]+/gu)||[];
-      const nameWords=String(c.name||'').trim().split(/\s+/).filter(Boolean);
-      const normalizeToken=s=>String(s||'').toLocaleLowerCase('fr').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
-      const nameStart=words.findIndex((word,i)=>nameWords.length&&nameWords.every((part,j)=>normalizeToken(words[i+j])===normalizeToken(part)));
+      const tokenMatches=[...firstSentence.matchAll(/\S+/gu)];
+      const words=tokenMatches.map(m=>m[0]);
+      const nameText=String(c.name||'').trim();
+      // Repère le nom dans le texte brut, même après d’/l’ ou avant une ponctuation.
+      const nameOffset=firstSentence.toLocaleLowerCase('fr').indexOf(nameText.toLocaleLowerCase('fr'));
+      const nameStart=nameOffset<0?-1:tokenMatches.findIndex(m=>m.index<=nameOffset&&m.index+m[0].length>nameOffset);
+      const nameEnd=nameOffset<0?-1:tokenMatches.findIndex(m=>m.index<nameOffset+nameText.length&&m.index+m[0].length>=nameOffset+nameText.length);
       let shortEvidence=firstSentence;
       if(words.length>10){
-        const span=Math.min(nameWords.length||1,10);
-        const excerptStart=nameStart<0?0:Math.max(0,Math.min(nameStart-Math.floor((10-span)/2),words.length-10));
+        let excerptStart=0;
+        if(nameStart>=0&&nameEnd>=nameStart){
+          const span=Math.min(nameEnd-nameStart+1,10);
+          excerptStart=Math.max(0,Math.min(nameStart-Math.floor((10-span)/2),words.length-10));
+          if(nameEnd>=excerptStart+10)excerptStart=Math.min(nameStart,words.length-10);
+        }
         shortEvidence=(excerptStart>0?'…':'')+words.slice(excerptStart,excerptStart+10).join(' ')+(excerptStart+10<words.length?'…':'');
       }
       return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div>'+(shortEvidence?'<p class="character-context">'+highlightCharacterName(shortEvidence,c.name)+'</p>':'')+'<div class="review-actions"><button type="button" data-review="person" aria-pressed="'+(decision==='person')+'" class="'+(decision==='person'?'selected':'')+'">Personnage</button><button type="button" data-review="place" aria-pressed="'+(decision==='place')+'" class="'+(decision==='place'?'selected':'')+'">Lieu</button><button type="button" data-review="exclude" aria-pressed="'+(decision==='exclude')+'" class="'+(decision==='exclude'?'selected':'')+'">Exclure</button></div></article>';
