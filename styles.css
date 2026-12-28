@@ -33,3 +33,6 @@
 
 .review-actions button.selected{background:#633d58;border-color:var(--pink);color:#fff;box-shadow:0 0 0 1px rgba(230,161,196,.18)}
 .review-actions button[aria-pressed="true"]{font-weight:700}
+
+.review-actions button.selected{background:#633d58;border-color:var(--pink);color:#fff;box-shadow:0 0 0 1px rgba(230,161,196,.18)}
+.review-actions button[aria-pressed="true"]{font-weight:700}
