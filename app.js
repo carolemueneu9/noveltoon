@@ -142,9 +142,7 @@
     const familyBefore = /\b(?:famille|maison|dynastie|clan|lignée|descendance|ancêtres|héritiers|family|house|dynasty|lineage|ancestors|heirs)\s+(?:de|du|des|d['’]|of)\s*$/i;
     const groupBefore = /\b(?:les|des|aux|the)\s*$/i;
     // Un nom composé avec trait d'union reste une seule entité (Marc-Aurèle, Saint-Pierre-ès-liens).
-    const token = "[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][\\\\p{L}’'-]{1,}";
-    const particle = "(?:d['’]|de|du|des|la|le|di|da|del|van|von|of)";
-    const pattern = new RegExp(token+"(?:(?:\\\\s+"+particle+"\\\\s+"+token+")|(?:\\\\s+"+token+")){0,3}","gu");
+    const pattern = /[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][\p{L}’'-]{1,}(?:(?:\s+(?:d['’]|de|du|des|la|le|di|da|del|van|von|of)\s+|\s+)[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][\p{L}’'-]{1,}){0,3}/gu;
     const candidates = new Map();
     for(const sentence of sentenceSplit(text)){
       for(const match of sentence.matchAll(pattern)){
