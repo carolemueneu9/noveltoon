@@ -320,6 +320,49 @@
     }
     return [...found.values()].sort((a,b)=>b.count-a.count).slice(0,80);
   }
+  function extractCharacterProfile(p,c,index){
+    const source=String(p.sourceText||'');
+    const escaped=String(c.name||'').replace(/[.*+?^\${}()|[\]\\]/g,'\\  function renderCharacterTab(p){');
+    const nameRe=new RegExp('(^|[^\\p{L}\\p{N}])'+escaped+'(?=$|[^\\p{L}\\p{N}])','giu');
+    const sentences=sentenceSplit(source);
+    const passages=sentences.filter(s=>nameRe.test(s));
+    nameRe.lastIndex=0;
+    const groups={
+      appearance:/(?:cheveux|chevelure|yeux|regard|visage|peau|teint|barbe|moustache|taille|grand|grande|petit|petite|corpulence|silhouette|blond|blonde|brun|brune|noir|noire|roux|rousse|pâle|pale|rides|cicatrice|cicatrices|hair|eyes|face|skin|beard|tall|short)\b/i,
+      clothing:/(?:vêtu|vetu|habillé|habille|portait|porte|revêt|revet|tunique|robe|manteau|cape|armure|couronne|casque|épée|epee|habit|vêtement|vetement|costume|pourpre|soie|velours|wearing|dressed|armor|cloak|crown)\b/i,
+      personality:/(?:courageux|courageuse|brave|cruel|cruelle|sage|prudent|prudente|ambitieux|ambitieuse|rusé|rusee|rusée|généreux|genereux|généreuse|genereuse|orgueilleux|orgueilleuse|faible|fort|forte|honnête|honnete|perfide|loyal|loyale|colérique|colerique|intelligent|intelligente|méfiant|mefiant|fearless|kind|cruel|wise|ambitious|cunning|proud|honest|loyal)\b/i,
+      role:/(?:roi|reine|prince|princesse|duc|duchesse|comte|comtesse|empereur|impératrice|imperatrice|pape|cardinal|seigneur|chevalier|soldat|général|general|ministre|ambassadeur|ambassadrice|conseiller|conseillère|conseillere|marchand|marchande|serviteur|servante|fils|fille|père|pere|mère|mere|frère|frere|sœur|soeur|époux|epoux|épouse|epouse|king|queen|prince|duke|emperor|pope|general|minister)\b/i
+    };
+    const collect=(re)=>passages.filter(x=>re.test(x)).slice(0,5);
+    const relations=(p.analysis?.internalRelations||[]).filter(r=>characterKey(r.source)===characterKey(c.name)||characterKey(r.target)===characterKey(c.name)).slice(0,12);
+    return {
+      key:'candidate-'+index,name:c.name,sourceIndex:index,updatedAt:new Date().toISOString(),
+      mentionCount:passages.length,
+      appearance:collect(groups.appearance),
+      clothing:collect(groups.clothing),
+      personality:collect(groups.personality),
+      role:collect(groups.role),
+      general:passages.filter(x=>!Object.values(groups).some(re=>re.test(x))).slice(0,5),
+      relations:relations.map(r=>({type:r.label,other:characterKey(r.source)===characterKey(c.name)?r.target:r.source,evidence:r.evidence})),
+      note:'Informations extraites des passages du roman. Les éléments non mentionnés restent inconnus.'
+    };
+  }
+  function refreshCharacterProfiles(p){
+    p.analysis.characterProfiles=p.analysis.characterProfiles||{};
+    const decisions=p.characterReview?.decisions||{};
+    (p.analysis.characters||[]).forEach((c,index)=>{
+      if(decisions['candidate-'+index]==='person')p.analysis.characterProfiles['candidate-'+index]=extractCharacterProfile(p,c,index);
+    });
+    Object.keys(p.analysis.characterProfiles).forEach(key=>{if(decisions[key]!=='person')delete p.analysis.characterProfiles[key];});
+  }
+  function renderCharacterProfiles(p){
+    refreshCharacterProfiles(p);
+    const profiles=Object.values(p.analysis.characterProfiles||{});
+    const section=(title,items)=>'<section class="profile-section"><h4>'+title+'</h4>'+(items&&items.length?'<ul>'+items.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ul>':'<p class="profile-unknown">Non précisé dans les passages repérés.</p>')+'</section>';
+    $('tab-profiles').innerHTML='<div class="content-card"><h3>Fiches des personnages</h3><p>Chaque fiche se construit dès que tu confirmes un personnage. Les informations sont extraites du roman et se complètent à mesure que tu avances dans tes validations.</p></div>'+(profiles.length?'<div class="profile-grid">'+profiles.map(profile=>{
+      return '<article class="profile-card"><div class="profile-card-head"><div><strong>'+escapeHTML(profile.name)+'</strong><span>'+profile.mentionCount+' apparition(s) repérée(s)</span></div><span class="profile-indicator">Fiche créée</span></div>'+section('Apparence physique',profile.appearance)+section('Vêtements et accessoires',profile.clothing)+section('Personnalité',profile.personality)+section('Rôle dans le récit',profile.role)+section('Autres passages utiles',profile.general)+(profile.relations.length?'<section class="profile-section"><h4>Relations repérées</h4><ul>'+profile.relations.map(r=>'<li><b>'+escapeHTML(r.type)+'</b> '+escapeHTML(r.other)+' <small>— '+escapeHTML(r.evidence)+'</small></li>').join('')+'</ul></section>':'')+'<p class="profile-footnote">'+escapeHTML(profile.note)+'</p></article>';
+    }).join('')+'</div>':'<div class="content-card"><p>Les fiches apparaîtront ici individuellement dès que tu sélectionnes « Personnage » dans l’onglet Personnages.</p></div>');
+  }
   function renderCharacterTab(p){
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
     const review=p.characterReview;
@@ -372,6 +415,8 @@
       if(!card)return;
       const key=card.dataset.character;
       review.decisions[key]=action.dataset.review;
+      refreshCharacterProfiles(p);
+      renderCharacterProfiles(p);
       await saveProject(p);
       renderCharacterTab(p);
     };
@@ -380,6 +425,7 @@
     const p=await getProject(id);if(!p)return;currentProjectId=id;if(!p.analysis.internalRelations){p.analysis.internalRelations=characterRelationSuggestions(p);await saveProject(p);}$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
     $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage automatique vise environ 1 200 mots par chapitre et privilégie les fins de paragraphes et de phrases. '+(p.analysis.chapterCountEstimated?'Les chapitres sont des propositions estimées à partir de la structure du texte, pas des chapitres narratifs vérifiés par une IA.':'Des titres de chapitres explicites ont été repérés dans le manuscrit.')+'</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
     renderCharacterTab(p);
+    renderCharacterProfiles(p);
     $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. Les coupures tiennent compte des séparateurs visibles, de certaines transitions temporelles et de la longueur des paragraphes. Les limites restent heuristiques : elles ne remplacent pas une analyse narrative par IA.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+' · '+s.wordCount+' mots</strong><p>'+escapeHTML(s.boundaryReason)+' — '+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
     $('tab-source').innerHTML='<div class="content-card"><h3>Texte extrait · '+p.analysis.wordCount.toLocaleString('fr-FR')+' mots</h3><p>Ce contenu est stocké dans la base locale de ce navigateur. Il n’est pas envoyé dans le dépôt GitHub.</p></div><pre class="source-text">'+escapeHTML(p.sourceText)+'</pre>';
     document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='overview'));document.querySelectorAll('.tab-panel').forEach(t=>t.classList.toggle('active',t.id==='tab-overview'));showView('studio');
