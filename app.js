@@ -234,11 +234,26 @@
   function highlightCharacterName(text,name){
     const source=String(text??''),target=String(name??'');
     if(!target)return escapeHTML(source);
-    const lower=source.toLocaleLowerCase('fr'),needle=target.toLocaleLowerCase('fr');
-    let cursor=0,index,out='';
-    while((index=lower.indexOf(needle,cursor))!==-1){
-      out+=escapeHTML(source.slice(cursor,index))+'<strong class="evidence-name">'+escapeHTML(source.slice(index,index+target.length))+'</strong>';
-      cursor=index+target.length;
+    // Surligne les mots distinctifs du nom, même si le candidat est composé.
+    const particles=new Set(['de','du','des','la','le','les','d','l','van','von','di','da','del','of']);
+    const tokens=[...new Set(target.split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>1&&!particles.has(t.toLocaleLowerCase('fr'))))];
+    if(!tokens.length)return escapeHTML(source);
+    const lower=source.toLocaleLowerCase('fr'),ranges=[];
+    const isWordChar=ch=>!!ch&&/[\p{L}\p{N}]/u.test(ch);
+    for(const token of tokens){
+      const needle=token.toLocaleLowerCase('fr');let from=0,index;
+      while((index=lower.indexOf(needle,from))!==-1){
+        const end=index+needle.length;
+        if(!isWordChar(source[index-1])&&!isWordChar(source[end]))ranges.push([index,end]);
+        from=end;
+      }
+    }
+    ranges.sort((a,b)=>a[0]-b[0]||b[1]-a[1]);
+    let out='',cursor=0;
+    for(const [start,end] of ranges){
+      if(start<cursor)continue;
+      out+=escapeHTML(source.slice(cursor,start))+'<strong class="evidence-name">'+escapeHTML(source.slice(start,end))+'</strong>';
+      cursor=end;
     }
     return out+escapeHTML(source.slice(cursor));
   }
