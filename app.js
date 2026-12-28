@@ -322,7 +322,7 @@
   }
   function extractCharacterProfile(p,c,index){
     const source=String(p.sourceText||'');
-    const escaped=String(c.name||'').replace(/[.*+?^\${}()|[\]\\]/g,'\\  function renderCharacterTab(p){');
+    const escaped=String(c.name||'').replace(/[.*+?^${}()|[\]\\]/g,ch=>'\\'+ch);
     const nameRe=new RegExp('(^|[^\\p{L}\\p{N}])'+escaped+'(?=$|[^\\p{L}\\p{N}])','iu');
     const sentences=sentenceSplit(source);
     const passages=sentences.filter(s=>nameRe.test(s));
