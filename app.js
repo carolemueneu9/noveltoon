@@ -130,9 +130,60 @@
     return chunks.slice(0,10).map((s,i)=>({number:i+1,description:s,visual:i===0?'Plan d’établissement : situer le lieu et l’atmosphère.':i%3===0?'Plan rapproché sur le personnage et son émotion.':'Plan moyen : montrer l’action et la réaction.'}));
   }
   function findCharacters(text){
-    const counts=new Map();const re=/\b[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}(?:\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,})?/g;
-    for(const m of text.matchAll(re)){const name=m[0];if(/^(Le|La|Les|Des|Une|Un|Dans|Alors|Mais|Pour|Quand|Comme|Cette|Celui|Elle|Nous|Vous|Après|Avant|Chapitre|Chapter|Monsieur|Madame)$/i.test(name))continue;counts.set(name,(counts.get(name)||0)+1);}
-    return [...counts].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([name,count])=>({name,count,description:'À compléter : apparence, âge, vêtements, personnalité et signes distinctifs.'}));
+    // Liste de lieux fréquents dans les éditions françaises du Prince.
+    // Elle évite de confondre les noms géographiques avec des personnes.
+    const places=new Set((
+      'Italie|France|Espagne|Allemagne|Suisse|Angleterre|Hongrie|Turquie|Grèce|Empire|Empire romain|'
+      +'Florence|Florentin|Florentins|Venise|Vénitien|Vénitiens|Milan|Milanais|Rome|Romain|Romains|'
+      +'Naples|Napolitain|Napolitains|Pise|Pise|Gênes|Génois|Lucques|Sienne|Ferrare|Bologne|'
+      +'Rimini|Urbino|Pérouse|Pérousin|Forli|Forlì|Imola|Faenza|Ravenne|Plaisance|Parme|'
+      +'Lombardie|Toscane|Romagne|Ombrie|Ligurie|Sicile|Sardaigne|Calabre|Pouilles|'
+      +'France|Espagne|Aragon|Castille|Navarre|Catalogne|Provence|Bourgogne|'
+      +'Rome|Vatican|Tibre|Rubicon|Toscane|Adriatique|Méditerranée|'
+      +'Allemagne|Autriche|Bohême|Pologne|Russie|Dalmatie|'
+      +'Alexandrie|Égypte|Syrie|Jérusalem|Constantinople|'
+      +'Pistoie|Arezzo|Cortone|Volterra|Camerino|Città di Castello|'
+      +'Piombino|Pesaro|Cesen|Cesena|Carpi|Mantoue|Mantoue|'
+      +'Valentino|Valentinois'
+    ).split('|').map(x=>x.toLocaleLowerCase('fr')));
+
+    const stop=new Set(('Le|La|Les|Des|Une|Un|Dans|Alors|Mais|Pour|Quand|Comme|Cette|Celui|Elle|Nous|Vous|Après|Avant|Chapitre|Chapter|Monsieur|Madame|Ainsi|Cependant|Toutefois|Or|Donc|Puis|Enfin|D abord|Il|Ils|On|Son|Sa|Ses|Ce|Cet|Ces|Chaque|Plusieurs|Autre|Autres|Néanmoins|Lorsque|Parce|Selon|Depuis|Durant|Pendant|Toute|Tous|Toutes|Aucun|Aucune|Quel|Quelle|Quels|Quelles|Même|Mêmes|Tel|Telle|Tels|Telles|Votre|Vos|Notre|Nos|Mon|Ma|Mes|Ton|Ta|Tes').split('|').map(x=>x.toLocaleLowerCase('fr')));
+
+    const humanContext=/\b(?:dit|disait|répondit|répond|écrivit|écrit|ordonna|commande|conseilla|conseille|demanda|demande|ajouta|ajoute|pensa|pensait|jugea|juge|appela|appelé|rencontra|rencontré|envoya|envoyé|naquit|mourut|succéda|gouverna|régna|combattit|attaqua|défendit|s'allia|trahit|son|sa|ses|lui|il|elle|duc|duchesse|roi|reine|prince|princesse|pape|cardinal|seigneur|seigneurie|capitaine|condottiere|empereur|souverain|monarque|seigneur|messire|maître|maitre|monsieur|madame)\b/i;
+    const peopleKnown=/^(?:Machiavel|Nicolas Machiavel|César Borgia|Cesare Borgia|Alexandre VI|Alexandre|Jules II|Jules|Louis XII|Louis|Ferdinand d'Aragon|Ferdinand|Maximilien|Maximilien Ier|Ludovic le More|Ludovic Sforza|Francesco Sforza|Guidobaldo|Guidobaldo d'Urbino|Giovanni|Catherine Sforza|Oliverotto da Fermo|Agathocle|Agathocles|Darius|David|Moïse|Moise|Romulus|Thésée|Thesee|Hiéron|Hieron|Sextus|Borgia)$/i;
+    const counts=new Map();
+    const evidence=new Map();
+    const re=/\b[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}(?:\s+(?:d['’]|de|du|des|la|le|di|da|del)\s+)?(?:[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,})?(?:\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,})?/g;
+    const sentences=sentenceSplit(text);
+    for(const sentence of sentences){
+      for(const m of sentence.matchAll(re)){
+        const name=m[0].replace(/\s+/g,' ').trim();
+        const key=name.toLocaleLowerCase('fr');
+        if(stop.has(name.split(/\s+/)[0].toLocaleLowerCase('fr')))continue;
+        if(places.has(key)||name.split(/\s+/).some(part=>places.has(part.toLocaleLowerCase('fr'))))continue;
+        if(name.length<3)continue;
+        counts.set(name,(counts.get(name)||0)+1);
+        if(!evidence.has(name))evidence.set(name,[]);
+        const list=evidence.get(name);
+        if(list.length<3&&!list.includes(sentence))list.push(sentence.slice(0,260));
+      }
+    }
+    const results=[];
+    for(const [name,count] of counts){
+      const samples=evidence.get(name)||[];
+      const contextual=samples.some(x=>humanContext.test(x));
+      const known=peopleKnown.test(name);
+      // Un nom isolé n'est jamais présenté comme personnage confirmé.
+      if(count<2&&!contextual&&!known)continue;
+      results.push({
+        name,count,
+        status:(known||(count>=2&&contextual))?'Personne probable':'À vérifier',
+        confidence:known?'Élevée':(count>=2&&contextual?'Moyenne':'Faible'),
+        evidence:samples,
+        description:known?'Nom historique reconnu ou forme courante à confirmer selon l’édition.':(contextual?'Le nom apparaît dans un contexte pouvant désigner une personne.':'Nom récurrent, mais le contexte ne suffit pas à confirmer qu’il s’agit d’un personnage.')
+      });
+    }
+    return results.sort((a,b)=>(a.status==='Personne probable'?0:1)-(b.status==='Personne probable'?0:1)||b.count-a.count).slice(0,40);
   }
   function analyze(text,chapters){
     const scenes=makeScenes(chapters);const words=text.trim().split(/\s+/).filter(Boolean).length;
@@ -157,7 +208,7 @@
   async function openStudio(id){
     const p=await getProject(id);if(!p)return;currentProjectId=id;$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
     $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage automatique vise environ 1 200 mots par chapitre et privilégie les fins de paragraphes et de phrases. '+(p.analysis.chapterCountEstimated?'Les chapitres sont des propositions estimées à partir de la structure du texte, pas des chapitres narratifs vérifiés par une IA.':'Des titres de chapitres explicites ont été repérés dans le manuscrit.')+'</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
-    $('tab-characters').innerHTML='<div class="content-card"><h3>Personnages potentiels</h3><p>Détection automatique de noms propres — vérifie les résultats : les lieux, titres et noms secondaires peuvent aussi apparaître ici.</p></div><div class="character-list">'+(p.analysis.characters.length?p.analysis.characters.map(c=>'<div class="character"><strong>'+escapeHTML(c.name)+'</strong><p>Occurrences repérées : '+c.count+'<br>'+escapeHTML(c.description)+'</p></div>').join(''):'<div class="content-card"><p>Aucun nom récurrent n’a été identifié automatiquement. Tu pourras ajouter les personnages manuellement dans une prochaine version.</p></div>')+'</div>';
+    $('tab-characters').innerHTML='<div class="content-card"><h3>Personnes et personnages possibles</h3><p>Les noms géographiques fréquents (villes, pays et régions) sont filtrés. Les autres noms sont classés selon leur fréquence et leur contexte. Cette détection reste automatique : vérifie les extraits avant de valider un personnage.</p></div><div class="character-list">'+(p.analysis.characters.length?p.analysis.characters.map(c=>'<div class="character"><strong>'+escapeHTML(c.name)+'</strong><p><b>'+escapeHTML(c.status)+'</b> · confiance '+escapeHTML(c.confidence)+'<br>Occurrences : '+c.count+'<br>'+escapeHTML(c.description)+'</p>'+(c.evidence||[]).map(e=>'<blockquote>'+escapeHTML(e)+'</blockquote>').join('')+'</div>').join(''):'<div class="content-card"><p>Aucune personne récurrente suffisamment identifiable. Cela ne signifie pas qu’il n’y a aucun personnage : la détection préfère ne pas inventer.</p></div>')+'</div>';
     $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. Les coupures tiennent compte des séparateurs visibles, de certaines transitions temporelles et de la longueur des paragraphes. Les limites restent heuristiques : elles ne remplacent pas une analyse narrative par IA.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+' · '+s.wordCount+' mots</strong><p>'+escapeHTML(s.boundaryReason)+' — '+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
     $('tab-source').innerHTML='<div class="content-card"><h3>Texte extrait · '+p.analysis.wordCount.toLocaleString('fr-FR')+' mots</h3><p>Ce contenu est stocké dans la base locale de ce navigateur. Il n’est pas envoyé dans le dépôt GitHub.</p></div><pre class="source-text">'+escapeHTML(p.sourceText)+'</pre>';
     document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='overview'));document.querySelectorAll('.tab-panel').forEach(t=>t.classList.toggle('active',t.id==='tab-overview'));showView('studio');
