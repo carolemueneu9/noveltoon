@@ -208,9 +208,12 @@
       let holdTimer=null,held=false;
       const reveal=()=>{el.classList.add('delete-revealed');const panel=el.querySelector('.project-delete');panel?.setAttribute('aria-hidden','false');};
       const cancelHold=()=>{if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}};
-      el.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;held=false;cancelHold();holdTimer=setTimeout(()=>{held=true;reveal();},550);});
-      ['pointerup','pointerleave','pointercancel'].forEach(type=>el.addEventListener(type,cancelHold));
-      el.addEventListener('contextmenu',e=>{e.preventDefault();reveal();held=true;});
+      const startHold=e=>{if(e.target.closest('button'))return;held=false;cancelHold();holdTimer=setTimeout(()=>{held=true;reveal();},520);};
+      el.addEventListener('pointerdown',startHold);
+      el.addEventListener('touchstart',startHold,{passive:true});
+      ['pointerup','pointerleave','pointercancel','touchend','touchcancel'].forEach(type=>el.addEventListener(type,cancelHold,{passive:true}));
+      el.addEventListener('contextmenu',e=>{e.preventDefault();cancelHold();reveal();held=true;});
+      el.addEventListener('selectstart',e=>e.preventDefault());
       el.addEventListener('click',e=>{
         if(e.target.closest('button'))return;
         if(held){e.preventDefault();e.stopPropagation();held=false;return;}
