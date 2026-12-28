@@ -130,41 +130,62 @@
     return chunks.slice(0,10).map((s,i)=>({number:i+1,description:s,visual:i===0?'Plan d’établissement : situer le lieu et l’atmosphère.':i%3===0?'Plan rapproché sur le personnage et son émotion.':'Plan moyen : montrer l’action et la réaction.'}));
   }
   function findCharacters(text){
-    // Analyse générique : aucune liste propre à un roman, une époque ou un univers.
+    // Détection prudente d'entités nommées : les majuscules seules ne suffisent jamais.
     const norm = s => s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-    const starters = new Set(('c est|c etait|ceci|cela|ce|cet|cette|ces|celui|celle|ceux|celles|aussi|ainsi|alors|apres|avant|avec|au|aux|bien|car|cependant|comme|dans|donc|en|enfin|ensuite|et|jamais|lorsque|mais|meme|moins|neanmoins|or|ou|par|parce|pendant|plus|pour|pourtant|puis|quand|que|quel|quelle|quels|quelles|qui|sans|selon|si|sinon|toutefois|toutes|tous|tres|un|une|des|les|le|la|il|ils|elle|elles|on|nous|vous|je|voici|voila').split('|'));
-    const title = /\b(roi|reine|prince|princesse|duc|duchesse|comte|comtesse|baron|seigneur|chevalier|empereur|imperatrice|pape|cardinal|president|ministre|general|capitaine|soldat|detective|inspecteur|docteur|medecin|professeur|monsieur|madame|king|queen|duke|emperor|president|doctor|captain|detective)\b/i;
-    const action = /\b(dit|disait|repondit|demanda|cria|murmura|ajouta|declara|ordonna|ecrivit|pensa|regarda|observa|rencontra|suivit|appela|aida|attaqua|defendit|gouverna|regna|naquit|mourut|succeda|partit|arriva|entra|sortit|sourit|pleura|vint|alla|said|replied|asked|shouted|whispered|declared|ordered|thought|looked|met|followed|called|helped|attacked|ruled|died|arrived|entered|left|smiled|walked)\b/i;
-    const pronoun = /\b(il|elle|ils|elles|lui|leur|he|she|they|him|her)\b/i;
-    const placeBefore = /\b(à|a|au|aux|en|dans|vers|depuis|from|in|into|at|to|near)\s*$/i;
-    const placeAfter = /\b(ville|village|pays|region|province|royaume|empire|continent|ile|montagne|riviere|fleuve|mer|ocean|capitale|territoire|city|town|country|region|kingdom|island|mountain|river|sea|capital|territory)\b/i;
-    const family = /\b(famille|maison|dynastie|clan|lignee|descendance|ancetres|heritiers|troupes|partisans|membres|family|house|dynasty|clan|lineage|ancestors|heirs|followers)\s+(de|du|des|d['’]|of|the)\s*$/i;
-    const group = /\b(les|des|aux|the)\s*$/i;
-    const pattern = /[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}(?:\s+(?:d['’]|de|du|des|la|le|di|da|del|van|von|of)\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}|\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}){0,2}/g;
-    const found = new Map();
+    const ignored = new Set(('c|cest|cetait|ce|cet|cette|ces|celui|celle|ceux|celles|aussi|ainsi|alors|apres|avant|avec|au|aux|bien|car|cependant|comme|dans|donc|en|enfin|ensuite|et|jamais|lorsque|mais|meme|moins|neanmoins|or|ou|par|parce|pendant|plus|pour|pourtant|puis|quand|que|quel|quelle|quels|quelles|qui|sans|selon|si|sinon|toutefois|toutes|tous|tres|un|une|des|les|le|la|il|ils|elle|elles|on|nous|vous|je|voici|voila|sur|quant|comment|est|sont|sera|serait|avait|avaient|fait|faire|peut|doit|doivent|tout|toute|toutefois|premier|premiere|second|seconde|chapitre|prologue|epilogue').split('|'));
+    const generic = new Set(('etat|etats|eglise|royaume|empire|republique|principaute|principautes|ville|villes|pays|region|regions|province|provinces|continent|asie|europe|afrique|amerique|italie|france|espagne|allemagne|angleterre|rome|milan|naples|toscane|romagne|territoire|territoires|peuple|peuples|nation|nations|armee|armees|troupes|guerre|paix|fortune|vertu|pouvoir|pouvoirs|gouvernement|gouvernements|senat|cour|couronne|papauté|papauté|cardinal|cardinaux|francais|francaise|italiens|italien|espagnols|espagnol|etranger|etrangers|chretien|chretiente|hommes|homme|femme|femmes|famille|familles|maison|maisons|dynastie|dynasties|clan|clans|partisans|membres|heritiers|ancetres').split('|'));
+    const title = /\b(?:roi|reine|prince|princesse|duc|duchesse|comte|comtesse|baron|seigneur|chevalier|empereur|imperatrice|pape|cardinal|president|ministre|general|capitaine|soldat|detective|inspecteur|docteur|medecin|professeur|monsieur|madame|messire|sir|king|queen|duke|emperor|president|doctor|captain|detective)\s+(?:d['’]|de|du|des|la|le)?\s*$/i;
+    const roleAfter = /^\s*(?:[,;—-]\s*)?(?:roi|reine|prince|princesse|duc|duchesse|comte|comtesse|empereur|pape|cardinal|general|ministre|fils|fille|frere|soeur|pere|mere|auteur|historien|roi|reine)\b/i;
+    const humanVerb = /\b(?:dit|disait|repondit|demanda|cria|murmura|ajouta|declara|ordonna|ecrivit|pensa|regarda|observa|rencontra|suivit|appela|aida|attaqua|defendit|gouverna|regna|naquit|mourut|succeda|partit|arriva|entra|sortit|sourit|pleura|vint|alla|said|replied|asked|shouted|whispered|declared|ordered|thought|looked|met|followed|called|helped|attacked|ruled|died|arrived|entered|left|smiled|walked|conquit|conquiert|imitait|imitera|devint|deviennent|était|fut|sera)\b/i;
+    const personPronoun = /^\s*(?:,?\s*)(?:qui|lequel|laquelle|dont|il|elle|ils|elles|lui|ce dernier|celle-ci|celui-ci)\b/i;
+    const placeBefore = /\b(?:à|a|au|aux|en|dans|vers|depuis|de|du|des|from|in|into|at|to|near)\s*$/i;
+    const familyBefore = /\b(?:famille|maison|dynastie|clan|lignée|descendance|ancêtres|héritiers|family|house|dynasty|lineage|ancestors|heirs)\s+(?:de|du|des|d['’]|of)\s*$/i;
+    const groupBefore = /\b(?:les|des|aux|the)\s*$/i;
+    // Un nom composé avec trait d'union reste une seule entité (Marc-Aurèle, Saint-Pierre-ès-liens).
+    const token = "[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][\\\\p{L}’'-]{1,}";
+    const particle = "(?:d['’]|de|du|des|la|le|di|da|del|van|von|of)";
+    const pattern = new RegExp(token+"(?:(?:\\\\s+"+particle+"\\\\s+"+token+")|(?:\\\\s+"+token+")){0,3}","gu");
+    const candidates = new Map();
     for(const sentence of sentenceSplit(text)){
-      for(const m of sentence.matchAll(pattern)){
-        const name=m[0].replace(/\s+/g,' ').trim(), key=norm(name), first=norm(name.split(/\s+/)[0]);
-        if(starters.has(first)||name.length<3||/^[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ]['’]/.test(name)) continue;
-        const before=sentence.slice(Math.max(0,m.index-90),m.index), after=sentence.slice(m.index+name.length,m.index+name.length+100);
-        const starts=!sentence.slice(0,m.index).trim();
-        const hasTitle=title.test(before), hasAction=action.test(before)||action.test(after), hasPronoun=pronoun.test(after);
-        const isFamily=family.test(before);
-        const geographic=placeBefore.test(before)||placeAfter.test(after);
-        if(geographic&&!hasTitle&&!hasAction) continue;
-        if(starts&&!hasTitle&&!hasAction&&!hasPronoun&&!isFamily) continue;
-        if(!hasTitle&&!hasAction&&!hasPronoun&&!isFamily) continue;
-        if(!found.has(key)) found.set(key,{name,count:0,group:isFamily||group.test(before),strong:0,evidence:[]});
-        const item=found.get(key); item.count++; if(hasTitle||hasAction)item.strong++;
+      for(const match of sentence.matchAll(pattern)){
+        const name=match[0].replace(/\s+/g,' ').trim();
+        const words=name.split(/\s+/);
+        const first=norm(words[0].replace(/[-’'].*/,''));
+        const key=norm(name);
+        if(ignored.has(first)||generic.has(first)||name.length<3) continue;
+        // Les titres de chapitres et les mots ordinaires en tête de phrase sont écartés.
+        const before=sentence.slice(Math.max(0,match.index-55),match.index);
+        const after=sentence.slice(match.index+name.length,match.index+name.length+75);
+        const immediateTitle=title.test(before.slice(-45));
+        const role=roleAfter.test(after);
+        const verbNear=humanVerb.test(after.slice(0,48)) || humanVerb.test(before.slice(-35));
+        const pronoun=personPronoun.test(after);
+        const family=familyBefore.test(before);
+        const geographic=placeBefore.test(before.slice(-35));
+        if(geographic&&!immediateTitle&&!role) continue;
+        if(!candidates.has(key)) candidates.set(key,{name,count:0,personScore:0,group:family||groupBefore.test(before),evidence:[]});
+        const item=candidates.get(key);
+        item.count++;
+        if(immediateTitle||role||verbNear||pronoun)item.personScore++;
+        if(family||groupBefore.test(before))item.group=true;
         if(item.evidence.length<3&&!item.evidence.includes(sentence))item.evidence.push(sentence.slice(0,320));
       }
     }
-    return [...found.values()].map(x=>({
-      name:x.name,count:x.count,type:x.group?'Famille ou groupe':'Personne possible',
-      status:x.group?'Famille ou groupe':x.strong>=2?'Personne probable':'À vérifier',
-      confidence:x.strong>=2?'Moyenne':'Faible',evidence:x.evidence,
-      description:x.group?'Le nom apparaît dans un contexte collectif ou familial.':x.strong>=2?'Plusieurs indices d’action ou de fonction humaine ont été repérés.':'Un indice humain a été repéré ; vérification nécessaire.'
-    })).sort((a,b)=>(a.status==='Personne probable'?0:a.type==='Famille ou groupe'?1:2)-(b.status==='Personne probable'?0:b.type==='Famille ou groupe'?1:2)||b.count-a.count).slice(0,60);
+    const results=[...candidates.values()].map(item=>{
+      const isPerson=item.personScore>0;
+      const isGroup=item.group&&!isPerson;
+      return {
+        name:item.name,count:item.count,
+        type:isGroup?'Famille ou groupe':isPerson?'Personne possible':'Entité à vérifier',
+        status:isGroup?'Famille ou groupe':item.personScore>=2?'Personne probable':'À vérifier',
+        confidence:item.personScore>=3?'Élevée':item.personScore>=1?'Moyenne':'Faible',
+        evidence:item.evidence,
+        description:isGroup?'Le nom apparaît dans un contexte familial ou collectif.':item.personScore>=2?'Plusieurs indices de personne (titre, fonction ou action) ont été repérés.':item.personScore===1?'Un indice humain local a été repéré ; vérification nécessaire.':'Nom propre possible, mais aucun indice suffisant ne permet de conclure qu’il s’agit d’une personne.'
+      };
+    }).filter(x=>x.type!=='Entité à vérifier'||x.count>=2)
+      .sort((a,b)=>(a.status==='Personne probable'?0:a.type==='Famille ou groupe'?1:2)-(b.status==='Personne probable'?0:b.type==='Famille ou groupe'?1:2)||b.count-a.count)
+      .slice(0,60);
+    return results;
   }
   function analyze(text,chapters){
     const scenes=makeScenes(chapters);const words=text.trim().split(/\s+/).filter(Boolean).length;
