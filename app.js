@@ -16,6 +16,7 @@
   async function allProjects(){const db=await dbPromise;return new Promise((res,rej)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error);});}
   async function saveProject(p){const db=await dbPromise;return new Promise((res,rej)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).put(p);r.onsuccess=()=>res();r.onerror=()=>rej(r.error);});}
   async function getProject(id){const db=await dbPromise;return new Promise((res,rej)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+  async function deleteProject(id){const db=await dbPromise;return new Promise((res,rej)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error);});}
   function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600);}
   function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav-link').forEach(v=>v.classList.toggle('active',v.dataset.view===name));window.scrollTo(0,0);}
   document.addEventListener('click',e=>{const go=e.target.closest('[data-go]');if(go)showView(go.dataset.go);const nav=e.target.closest('[data-view]');if(nav)showView(nav.dataset.view);});
@@ -202,8 +203,29 @@
   });
   async function renderLibrary(){
     const projects=(await allProjects()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));$('project-count').textContent=projects.length;$('empty-state').style.display=projects.length?'none':'block';
-    $('project-list').innerHTML=projects.map(p=>'<article class="project-card" data-project="'+escapeHTML(p.id)+'"><div class="project-symbol">✧</div><h3>'+escapeHTML(p.title)+'</h3><p>'+escapeHTML(p.style)+' · '+p.analysis.chapterCount+' chapitre(s) · '+p.analysis.sceneCount+' scène(s)</p><p style="margin-top:12px">'+new Date(p.createdAt).toLocaleDateString('fr-FR')+' · '+escapeHTML(p.fileName)+'</p></article>').join('');
-    document.querySelectorAll('[data-project]').forEach(el=>el.addEventListener('click',()=>openStudio(el.dataset.project)));
+    $('project-list').innerHTML=projects.map(p=>'<article class="project-card" data-project="'+escapeHTML(p.id)+'" tabindex="0" aria-label="Ouvrir '+escapeHTML(p.title)+'"><div class="project-symbol">✧</div><h3>'+escapeHTML(p.title)+'</h3><p>'+escapeHTML(p.style)+' · '+p.analysis.chapterCount+' chapitre(s) · '+p.analysis.sceneCount+' scène(s)</p><p style="margin-top:12px">'+new Date(p.createdAt).toLocaleDateString('fr-FR')+' · '+escapeHTML(p.fileName)+'</p><div class="project-delete" aria-hidden="true"><button type="button" class="delete-trigger">Supprimer le projet</button><div class="delete-confirm"><span>Supprimer définitivement ce projet ?</span><button type="button" class="delete-cancel">Annuler</button><button type="button" class="delete-confirm-button">Confirmer</button></div></div></article>').join('');
+    document.querySelectorAll('[data-project]').forEach(el=>{
+      let holdTimer=null,held=false;
+      const reveal=()=>{el.classList.add('delete-revealed');const panel=el.querySelector('.project-delete');panel?.setAttribute('aria-hidden','false');};
+      const cancelHold=()=>{if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}};
+      el.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;held=false;cancelHold();holdTimer=setTimeout(()=>{held=true;reveal();},550);});
+      ['pointerup','pointerleave','pointercancel'].forEach(type=>el.addEventListener(type,cancelHold));
+      el.addEventListener('contextmenu',e=>{e.preventDefault();reveal();held=true;});
+      el.addEventListener('click',e=>{
+        if(e.target.closest('button'))return;
+        if(held){e.preventDefault();e.stopPropagation();held=false;return;}
+        if(!el.classList.contains('delete-revealed'))openStudio(el.dataset.project);
+      });
+      el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!el.classList.contains('delete-revealed'))openStudio(el.dataset.project);if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();reveal();}});
+      el.querySelector('.delete-trigger').addEventListener('click',e=>{e.stopPropagation();el.classList.add('delete-confirming');});
+      el.querySelector('.delete-cancel').addEventListener('click',e=>{e.stopPropagation();el.classList.remove('delete-confirming');});
+      el.querySelector('.delete-confirm-button').addEventListener('click',async e=>{
+        e.stopPropagation();const id=el.dataset.project;const title=el.querySelector('h3')?.textContent||'Projet';
+        const button=e.currentTarget;button.disabled=true;button.textContent='Suppression…';
+        try{await deleteProject(id);if(currentProjectId===id)currentProjectId=null;await renderLibrary();toast('« '+title+' » a été supprimé.');}
+        catch(error){button.disabled=false;button.textContent='Confirmer';toast('Impossible de supprimer ce projet.');}
+      });
+    });
   }
   async function openStudio(id){
     const p=await getProject(id);if(!p)return;currentProjectId=id;$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
