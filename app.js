@@ -232,8 +232,8 @@
   }
   function characterKey(name){
     return String(name||'').toLocaleLowerCase('fr').normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g,'')
-      .replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();
+      .replace(/[\u0300-\u036f]/g,'')
+      .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   }
   function highlightCharacterName(text,name){
     const source=String(text??''),target=String(name??'');
@@ -321,26 +321,27 @@
   function renderCharacterTab(p){
     p.characterReview=p.characterReview||{decisions:{},aliases:{},familyOf:{}};
     const review=p.characterReview;
-    // Les anciennes clés pouvaient entrer en collision : repartir proprement une seule fois.
-    if(review.version!==2){review.decisions={};review.version=2;saveProject(p).catch(()=>{});}
+    // Clés individuelles : deux fiches ne peuvent jamais partager le même choix.
+    if(review.version!==3){review.decisions={};review.version=3;saveProject(p).catch(()=>{});}
     review.decisions=review.decisions||{};
     const chars=p.analysis.characters||[];
-    const cards=chars.map(c=>{
-      const key=characterKey(c.name);
+    const cards=chars.map((c,index)=>{
+      const key=characterKey(c.name)+'::'+index;
       const decision=review.decisions[key]||'pending';
       const label=decision==='person'?'Personnage':decision==='place'?'Lieu':decision==='exclude'?'Exclu':'À vérifier';
       const evidence=(c.evidence||[]).flatMap(sentenceSplit).find(s=>s.toLocaleLowerCase('fr').includes(c.name.toLocaleLowerCase('fr'))) || (c.evidence||[])[0] || '';
-      const shortEvidence=evidence.length>180?evidence.slice(0,177).trimEnd()+'…':evidence;
+      const firstSentence=sentenceSplit(evidence)[0]||evidence;
+      const words=firstSentence.trim().split(/\s+/).filter(Boolean);
+      const shortEvidence=words.length>10?words.slice(0,10).join(' ')+'…':firstSentence;
       return '<article class="character review-card" data-character="'+escapeHTML(key)+'"><div class="review-title"><strong>'+escapeHTML(c.name)+'</strong><span class="review-state">'+label+'</span></div>'+(shortEvidence?'<p class="character-context">'+highlightCharacterName(shortEvidence,c.name)+'</p>':'')+'<div class="review-actions"><button type="button" data-review="person" aria-pressed="'+(decision==='person')+'" class="'+(decision==='person'?'selected':'')+'">Personnage</button><button type="button" data-review="place" aria-pressed="'+(decision==='place')+'" class="'+(decision==='place'?'selected':'')+'">Lieu</button><button type="button" data-review="exclude" aria-pressed="'+(decision==='exclude')+'" class="'+(decision==='exclude'?'selected':'')+'">Exclure</button></div></article>';
     }).join('');
-    $('tab-characters').innerHTML='<div class="content-card"><h3>Vérifier les noms</h3><p>Indique simplement si chaque nom désigne un personnage ou un lieu. Le reste est analysé automatiquement en arrière-plan.</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom à vérifier pour le moment.</p></div>')+'</div>';
+    $('tab-characters').innerHTML='<div class="content-card"><h3>Vérifier les noms</h3><p>Indique simplement si chaque nom désigne un personnage ou un lieu.</p></div><div class="character-list">'+(cards||'<div class="content-card"><p>Aucun nom à vérifier pour le moment.</p></div>')+'</div>';
     $('tab-characters').onclick=async e=>{
       const action=e.target.closest('button[data-review]');
       if(!action)return;
       const card=action.closest('article[data-character]');
       if(!card)return;
       const key=card.dataset.character;
-      // Une décision ne concerne que le nom de cette fiche, jamais les autres fiches.
       review.decisions[key]=action.dataset.review;
       await saveProject(p);
       renderCharacterTab(p);
