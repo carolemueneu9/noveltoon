@@ -36,7 +36,7 @@
       opf.querySelectorAll('manifest item').forEach(i=>manifest[i.getAttribute('id')]=i.getAttribute('href'));
       const spine=[...opf.querySelectorAll('spine itemref')].map(i=>manifest[i.getAttribute('idref')]).filter(Boolean);
       const parts=[];
-      for(const href of spine){const path=(base?base+'/':'')+decodeURIComponent(href).replace(/^//,'');const entry=zip.file(path);if(!entry)continue;const doc=new DOMParser().parseFromString(await entry.async('text'),'text/html');doc.querySelectorAll('script,style,svg,nav').forEach(n=>n.remove());parts.push(doc.body?.textContent||doc.documentElement.textContent||'');}
+      for(const href of spine){const path=(base?base+'/':'')+decodeURIComponent(href).replace(/^\/+/, '');const entry=zip.file(path);if(!entry)continue;const doc=new DOMParser().parseFromString(await entry.async('text'),'text/html');doc.querySelectorAll('script,style,svg,nav').forEach(n=>n.remove());parts.push(doc.body?.textContent||doc.documentElement.textContent||'');}
       return parts.join('\n\n').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n');
     }
     if(ext==='pdf'){
