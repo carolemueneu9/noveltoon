@@ -89,10 +89,41 @@
   }
   function sentenceSplit(text){return (text.match(/[^.!?…]+(?:[.!?…]+|$)/g)||[text]).map(s=>s.trim()).filter(Boolean);}
   function makeScenes(chapters){
-    const scenes=[];chapters.forEach((ch,ci)=>{const paras=ch.text.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);let bucket=[],words=0;
-      const flush=()=>{if(!bucket.length)return;const body=bucket.join('\n\n');scenes.push({id:uid(),chapter:ch.title,chapterIndex:ci+1,title:'Scène '+(scenes.length+1),summary:sentenceSplit(body).slice(0,2).join(' '),text:body,panels:makePanels(body)});bucket=[];words=0;};
-      paras.forEach(p=>{const n=p.split(/\s+/).length;if(words+n>260&&words>0)flush();bucket.push(p);words+=n;});flush();
-    });return scenes;
+    const scenes=[];
+    const targetWords=420, minWords=170, maxWords=650;
+    const separator=/^(?:\*\s*){3,}$|^(?:[-_—]\s*){3,}$|^[✦◇◆※•·]{2,}$/;
+    const transition=/^(?:le lendemain|le surlendemain|quelques (?:minutes|heures|jours|semaines) plus tard|plus tard|pendant ce temps|au même moment|à cet instant|de son côté|ailleurs|au même instant|the next (?:day|morning)|later that day|meanwhile|at the same time|hours later|days later)\b/i;
+    function wordCount(value){return value.split(/\s+/).filter(Boolean).length;}
+    function splitLongParagraph(value){
+      if(wordCount(value)<=maxWords)return [value];
+      const sentences=sentenceSplit(value),parts=[];let current=[],count=0;
+      sentences.forEach(sentence=>{const n=wordCount(sentence);if(count+n>targetWords&&count>=minWords){parts.push(current.join(' '));current=[];count=0;}current.push(sentence);count+=n;});
+      if(current.length)parts.push(current.join(' '));
+      return parts;
+    }
+    chapters.forEach((ch,ci)=>{
+      const paras=ch.text.split(/\n\s*\n+/).map(x=>x.trim()).filter(Boolean);
+      let bucket=[],words=0,nextReason='Début du chapitre';
+      const flush=()=>{
+        if(!bucket.length)return;
+        const body=bucket.join('\n\n');
+        scenes.push({id:uid(),chapter:ch.title,chapterIndex:ci+1,title:'Scène '+(scenes.length+1),summary:sentenceSplit(body).slice(0,2).join(' '),text:body,wordCount:words,boundaryReason:nextReason,panels:makePanels(body)});
+        bucket=[];words=0;
+      };
+      paras.forEach(raw=>{
+        if(separator.test(raw)){if(words>=minWords)flush();nextReason='Séparateur présent dans le manuscrit';return;}
+        splitLongParagraph(raw).forEach(p=>{
+          const n=wordCount(p),startsWithTransition=transition.test(p);
+          if(bucket.length&&((startsWithTransition&&words>=minWords)||(words>=targetWords&&words+n>targetWords)||(words+n>maxWords))){
+            flush();
+            nextReason=startsWithTransition?'Transition temporelle ou narrative repérée':'Nouvelle unité de lecture proposée selon la longueur';
+          }
+          bucket.push(p);words+=n;
+        });
+      });
+      flush();
+    });
+    return scenes;
   }
   function makePanels(text){
     const sentences=sentenceSplit(text);const chunks=[];for(let i=0;i<sentences.length;i+=2)chunks.push(sentences.slice(i,i+2).join(' '));
@@ -127,7 +158,7 @@
     const p=await getProject(id);if(!p)return;currentProjectId=id;$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
     $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage automatique vise environ 1 200 mots par chapitre et privilégie les fins de paragraphes et de phrases. '+(p.analysis.chapterCountEstimated?'Les chapitres sont des propositions estimées à partir de la structure du texte, pas des chapitres narratifs vérifiés par une IA.':'Des titres de chapitres explicites ont été repérés dans le manuscrit.')+'</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
     $('tab-characters').innerHTML='<div class="content-card"><h3>Personnages potentiels</h3><p>Détection automatique de noms propres — vérifie les résultats : les lieux, titres et noms secondaires peuvent aussi apparaître ici.</p></div><div class="character-list">'+(p.analysis.characters.length?p.analysis.characters.map(c=>'<div class="character"><strong>'+escapeHTML(c.name)+'</strong><p>Occurrences repérées : '+c.count+'<br>'+escapeHTML(c.description)+'</p></div>').join(''):'<div class="content-card"><p>Aucun nom récurrent n’a été identifié automatiquement. Tu pourras ajouter les personnages manuellement dans une prochaine version.</p></div>')+'</div>';
-    $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. '+(p.analysis.chapterCountEstimated?'Les chapitres ont été estimés automatiquement autour de 1 200 mots, en privilégiant les fins de paragraphes.':'Les chapitres suivent les titres détectés dans le manuscrit.')+' Les scènes et cases restent provisoires : ce n’est pas encore une analyse narrative par IA ni une génération d’images.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+'</strong><p>'+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
+    $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. Les coupures tiennent compte des séparateurs visibles, de certaines transitions temporelles et de la longueur des paragraphes. Les limites restent heuristiques : elles ne remplacent pas une analyse narrative par IA.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+' · '+s.wordCount+' mots</strong><p>'+escapeHTML(s.boundaryReason)+' — '+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
     $('tab-source').innerHTML='<div class="content-card"><h3>Texte extrait · '+p.analysis.wordCount.toLocaleString('fr-FR')+' mots</h3><p>Ce contenu est stocké dans la base locale de ce navigateur. Il n’est pas envoyé dans le dépôt GitHub.</p></div><pre class="source-text">'+escapeHTML(p.sourceText)+'</pre>';
     document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='overview'));document.querySelectorAll('.tab-panel').forEach(t=>t.classList.toggle('active',t.id==='tab-overview'));showView('studio');
   }
