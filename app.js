@@ -1,0 +1,108 @@
+(() => {
+  'use strict';
+  const DB_NAME = 'noveltoon-local';
+  const STORE = 'projects';
+  let currentProjectId = null;
+  let selectedFile = null;
+  const $ = (id) => document.getElementById(id);
+  const escapeHTML = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+  const dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE, {keyPath:'id'});
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  async function allProjects(){const db=await dbPromise;return new Promise((res,rej)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error);});}
+  async function saveProject(p){const db=await dbPromise;return new Promise((res,rej)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).put(p);r.onsuccess=()=>res();r.onerror=()=>rej(r.error);});}
+  async function getProject(id){const db=await dbPromise;return new Promise((res,rej)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+  function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600);}
+  function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav-link').forEach(v=>v.classList.toggle('active',v.dataset.view===name));window.scrollTo(0,0);}
+  document.addEventListener('click',e=>{const go=e.target.closest('[data-go]');if(go)showView(go.dataset.go);const nav=e.target.closest('[data-view]');if(nav)showView(nav.dataset.view);});
+  $('novel-file').addEventListener('change',e=>{selectedFile=e.target.files[0]||null;$('file-name').textContent=selectedFile?selectedFile.name+' · '+formatBytes(selectedFile.size):'';validateImport();});
+  $('novel-title').addEventListener('input',validateImport);
+  function validateImport(){$('import-button').disabled=!(selectedFile&&$('novel-title').value.trim());$('import-error').textContent='';}
+  function formatBytes(n){if(n<1024)return n+' o';if(n<1048576)return (n/1024).toFixed(1)+' Ko';return (n/1048576).toFixed(1)+' Mo';}
+  async function extractText(file){
+    const ext=file.name.toLowerCase().split('.').pop();
+    if(ext==='txt')return await file.text();
+    if(ext==='epub'){
+      if(!window.JSZip)throw new Error('Le lecteur EPUB ne s’est pas chargé. Vérifie ta connexion puis actualise la page.');
+      const zip=await JSZip.loadAsync(file);const container=zip.file('META-INF/container.xml');if(!container)throw new Error('Ce fichier EPUB ne contient pas de structure valide.');
+      const xml=new DOMParser().parseFromString(await container.async('text'),'application/xml');
+      const opfPath=xml.querySelector('rootfile')?.getAttribute('full-path');if(!opfPath||!zip.file(opfPath))throw new Error('Impossible de trouver le contenu du livre EPUB.');
+      const opf=new DOMParser().parseFromString(await zip.file(opfPath).async('text'),'application/xml');
+      const base=opfPath.split('/').slice(0,-1).join('/');const manifest={};
+      opf.querySelectorAll('manifest item').forEach(i=>manifest[i.getAttribute('id')]=i.getAttribute('href'));
+      const spine=[...opf.querySelectorAll('spine itemref')].map(i=>manifest[i.getAttribute('idref')]).filter(Boolean);
+      const parts=[];
+      for(const href of spine){const path=(base?base+'/':'')+decodeURIComponent(href).replace(/^//,'');const entry=zip.file(path);if(!entry)continue;const doc=new DOMParser().parseFromString(await entry.async('text'),'text/html');doc.querySelectorAll('script,style,svg,nav').forEach(n=>n.remove());parts.push(doc.body?.textContent||doc.documentElement.textContent||'');}
+      return parts.join('\n\n').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n');
+    }
+    if(ext==='pdf'){
+      const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
+      const data=new Uint8Array(await file.arrayBuffer());const pdf=await pdfjs.getDocument({data}).promise;let out='';
+      for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i);const content=await page.getTextContent();out+=content.items.map(x=>x.str).join(' ')+'\n\n';}
+      if(out.trim().length<80)throw new Error('Ce PDF semble être un scan sans texte sélectionnable. La reconnaissance OCR n’est pas encore intégrée.');
+      return out;
+    }
+    throw new Error('Format non pris en charge. Choisis un fichier TXT, EPUB ou PDF.');
+  }
+  function cleanText(text){return text.replace(/\r/g,'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/\n[ \t]+/g,'\n').trim();}
+  function splitChapters(text){
+    const lines=text.split('\n');const starts=[];
+    const re=/^\s*(?:(?:chapitre|chapter|ch\.)\s+(?:[\dIVXLC]+|premier|première|[a-z]+)(?:\s*[:.—-].*)?|(?:prologue|épilogue|epilogue|prologue)\s*)$/i;
+    lines.forEach((line,i)=>{if(re.test(line.trim())&&line.trim().length<100)starts.push(i);});
+    if(starts.length===0)return [{title:'Texte intégral',text}];
+    if(starts[0]>0)starts.unshift(0);
+    return starts.map((start,i)=>({title:lines[start].trim()||'Partie '+(i+1),text:lines.slice(start+(re.test(lines[start].trim())?1:0),starts[i+1]??lines.length).join('\n').trim()})).filter(c=>c.text.length>0);
+  }
+  function sentenceSplit(text){return (text.match(/[^.!?…]+(?:[.!?…]+|$)/g)||[text]).map(s=>s.trim()).filter(Boolean);}
+  function makeScenes(chapters){
+    const scenes=[];chapters.forEach((ch,ci)=>{const paras=ch.text.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);let bucket=[],words=0;
+      const flush=()=>{if(!bucket.length)return;const body=bucket.join('\n\n');scenes.push({id:uid(),chapter:ch.title,chapterIndex:ci+1,title:'Scène '+(scenes.length+1),summary:sentenceSplit(body).slice(0,2).join(' '),text:body,panels:makePanels(body)});bucket=[];words=0;};
+      paras.forEach(p=>{const n=p.split(/\s+/).length;if(words+n>260&&words>0)flush();bucket.push(p);words+=n;});flush();
+    });return scenes;
+  }
+  function makePanels(text){
+    const sentences=sentenceSplit(text);const chunks=[];for(let i=0;i<sentences.length;i+=2)chunks.push(sentences.slice(i,i+2).join(' '));
+    return chunks.slice(0,10).map((s,i)=>({number:i+1,description:s,visual:i===0?'Plan d’établissement : situer le lieu et l’atmosphère.':i%3===0?'Plan rapproché sur le personnage et son émotion.':'Plan moyen : montrer l’action et la réaction.'}));
+  }
+  function findCharacters(text){
+    const counts=new Map();const re=/\b[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,}(?:\s+[A-ZÀÂÄÇÉÈÊËÎÏÔÖÙÛÜ][a-zàâäçéèêëîïôöùûü'-]{2,})?/g;
+    for(const m of text.matchAll(re)){const name=m[0];if(/^(Le|La|Les|Des|Une|Un|Dans|Alors|Mais|Pour|Quand|Comme|Cette|Celui|Elle|Nous|Vous|Après|Avant|Chapitre|Chapter|Monsieur|Madame)$/i.test(name))continue;counts.set(name,(counts.get(name)||0)+1);}
+    return [...counts].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([name,count])=>({name,count,description:'À compléter : apparence, âge, vêtements, personnalité et signes distinctifs.'}));
+  }
+  function analyze(text,chapters){
+    const scenes=makeScenes(chapters);const words=text.trim().split(/\s+/).filter(Boolean).length;
+    const dialogue=(text.match(/[«“"][^»”"]{2,}[»”"]/g)||[]).length;
+    return {wordCount:words,chapterCount:chapters.length,sceneCount:scenes.length,dialogueCount:dialogue,characters:findCharacters(text),scenes};
+  }
+  $('import-button').addEventListener('click',async()=>{
+    if(!selectedFile)return;const btn=$('import-button');btn.disabled=true;btn.textContent='Lecture et analyse du roman…';$('import-error').textContent='';
+    try{
+      const raw=await extractText(selectedFile);const text=cleanText(raw);if(text.length<80)throw new Error('Le fichier contient trop peu de texte exploitable.');
+      const chapters=splitChapters(text);const analysis=analyze(text,chapters);
+      const project={id:uid(),title:$('novel-title').value.trim(),fileName:selectedFile.name,fileSize:selectedFile.size,style:$('art-style').value,mode:$('adaptation-mode').value,createdAt:new Date().toISOString(),sourceText:text,chapters,analysis};
+      await saveProject(project);currentProjectId=project.id;selectedFile=null;$('novel-file').value='';$('file-name').textContent='';$('novel-title').value='';validateImport();await renderLibrary();await openStudio(project.id);toast('Roman importé et analysé sur cet appareil.');
+    }catch(err){$('import-error').textContent=err.message||'Une erreur est survenue pendant l’import.';}
+    finally{btn.disabled=false;btn.innerHTML='Importer et analyser le roman <span>→</span>';validateImport();}
+  });
+  async function renderLibrary(){
+    const projects=(await allProjects()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));$('project-count').textContent=projects.length;$('empty-state').style.display=projects.length?'none':'block';
+    $('project-list').innerHTML=projects.map(p=>'<article class="project-card" data-project="'+escapeHTML(p.id)+'"><div class="project-symbol">✧</div><h3>'+escapeHTML(p.title)+'</h3><p>'+escapeHTML(p.style)+' · '+p.analysis.chapterCount+' chapitre(s) · '+p.analysis.sceneCount+' scène(s)</p><p style="margin-top:12px">'+new Date(p.createdAt).toLocaleDateString('fr-FR')+' · '+escapeHTML(p.fileName)+'</p></article>').join('');
+    document.querySelectorAll('[data-project]').forEach(el=>el.addEventListener('click',()=>openStudio(el.dataset.project)));
+  }
+  async function openStudio(id){
+    const p=await getProject(id);if(!p)return;currentProjectId=id;$('studio-title').innerHTML=escapeHTML(p.title)+'<span class="accent">.</span>';$('studio-meta').textContent=p.style+' · Adaptation '+p.mode+' · '+p.fileName;
+    $('tab-overview').innerHTML='<div class="stat-grid"><div class="stat"><strong>'+p.analysis.wordCount.toLocaleString('fr-FR')+'</strong><span>MOTS EXTRAITS</span></div><div class="stat"><strong>'+p.analysis.chapterCount+'</strong><span>CHAPITRES REPÉRÉS</span></div><div class="stat"><strong>'+p.analysis.sceneCount+'</strong><span>SCÈNES PROPOSÉES</span></div></div><div class="content-card"><h3>Diagnostic du manuscrit</h3><p>Le texte a été extrait localement. NOVELTOON a repéré '+p.analysis.characters.length+' noms potentiels de personnages et '+p.analysis.dialogueCount+' passages entre guillemets. Le découpage actuel est une première proposition automatique fondée sur les paragraphes et la longueur du texte ; il ne constitue pas encore une compréhension narrative par IA.</p></div><div class="content-card"><h3>Direction artistique</h3><p>'+escapeHTML(p.style)+' · '+escapeHTML(p.mode)+'\nFormat visé : épisodes de 30 à 50 cases. Le storyboard initial est volontairement éditable à l’étape suivante.</p></div>';
+    $('tab-characters').innerHTML='<div class="content-card"><h3>Personnages potentiels</h3><p>Détection automatique de noms propres — vérifie les résultats : les lieux, titres et noms secondaires peuvent aussi apparaître ici.</p></div><div class="character-list">'+(p.analysis.characters.length?p.analysis.characters.map(c=>'<div class="character"><strong>'+escapeHTML(c.name)+'</strong><p>Occurrences repérées : '+c.count+'<br>'+escapeHTML(c.description)+'</p></div>').join(''):'<div class="content-card"><p>Aucun nom récurrent n’a été identifié automatiquement. Tu pourras ajouter les personnages manuellement dans une prochaine version.</p></div>')+'</div>';
+    $('tab-scenes').innerHTML='<div class="content-card"><h3>Découpage initial en scènes</h3><p>'+p.analysis.sceneCount+' scène(s) proposées. Chaque extrait est résumé à partir de ses premières phrases et réparti en cases descriptives provisoires. Ce n’est pas encore une génération d’images.</p></div><div class="scene-list">'+p.analysis.scenes.map(s=>'<article class="scene"><strong>'+escapeHTML(s.chapter)+' · '+escapeHTML(s.title)+'</strong><p>'+escapeHTML(s.summary)+'</p>'+s.panels.map(panel=>'<div class="panel-line"><b>Case '+panel.number+' — '+escapeHTML(panel.visual)+'</b><br>'+escapeHTML(panel.description)+'</div>').join('')+'</article>').join('')+'</div>';
+    $('tab-source').innerHTML='<div class="content-card"><h3>Texte extrait · '+p.analysis.wordCount.toLocaleString('fr-FR')+' mots</h3><p>Ce contenu est stocké dans la base locale de ce navigateur. Il n’est pas envoyé dans le dépôt GitHub.</p></div><pre class="source-text">'+escapeHTML(p.sourceText)+'</pre>';
+    document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='overview'));document.querySelectorAll('.tab-panel').forEach(t=>t.classList.toggle('active',t.id==='tab-overview'));showView('studio');
+  }
+  document.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===tab));document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab.dataset.tab));}));
+  $('export-button').addEventListener('click',async()=>{const p=await getProject(currentProjectId);if(!p)return;const blob=new Blob([JSON.stringify(p,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(p.title.replace(/[^\p{L}\p{N}-]+/gu,'-')||'noveltoon')+'.json';a.click();URL.revokeObjectURL(url);toast('Projet exporté au format JSON.');});
+  renderLibrary().catch(()=>toast('Le stockage local est indisponible dans ce navigateur.'));
+})();
