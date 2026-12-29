@@ -424,6 +424,7 @@
       p.artDirection.mainDescription=$('art-main-description').value.trim();
     };
     $('art-main-images').addEventListener('change',async e=>{
+      syncMain();
       try{
         const files=[...e.target.files].slice(0,8);
         const images=await Promise.all(files.map(compressReferenceImage));
