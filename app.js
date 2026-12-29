@@ -376,36 +376,87 @@
       return '<article class="profile-gallery-card">'+portrait+'<div class="profile-gallery-name">'+escapeHTML(profile.name)+'</div></article>';
     }).join('')+'</div>':'<div class="profile-gallery-empty">Les portraits apparaîtront ici dès que tu auras confirmé tes personnages.</div>');
   }
+  function compressReferenceImage(file){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onerror=()=>reject(new Error('Impossible de lire cette image.'));
+      reader.onload=()=>{
+        const image=new Image();
+        image.onerror=()=>reject(new Error('Format d’image non pris en charge.'));
+        image.onload=()=>{
+          const max=1400,scale=Math.min(1,max/Math.max(image.width,image.height));
+          const canvas=document.createElement('canvas');
+          canvas.width=Math.max(1,Math.round(image.width*scale));
+          canvas.height=Math.max(1,Math.round(image.height*scale));
+          canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+          resolve({name:file.name,dataUrl:canvas.toDataURL('image/jpeg',0.82)});
+        };
+        image.src=reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  function artImagePreviews(images){
+    return (images||[]).map((img,index)=>'<div class="art-reference-thumb"><img src="'+escapeHTML(img.dataUrl)+'" alt="'+escapeHTML(img.name||'Capture de référence')+'"><button type="button" data-remove-main-image="'+index+'" aria-label="Retirer cette capture">×</button></div>').join('');
+  }
   function renderArtisticStudio(p){
-    p.artDirection=p.artDirection||{mainReference:'',mainDescription:'',secondary:[]};
+    p.artDirection=p.artDirection||{mainReference:'',mainDescription:'',mainImages:[],secondary:[]};
     const a=p.artDirection;
-    const safeSecondary=Array.isArray(a.secondary)?a.secondary:[];
+    if(!Array.isArray(a.mainImages))a.mainImages=[];
+    if(!Array.isArray(a.secondary))a.secondary=[];
+    let draftImages=[];
+    const secondaryMarkup=a.secondary.map((item,index)=>'<div class="art-secondary-item"><div class="art-secondary-copy"><strong>'+escapeHTML(item.name||'Style')+'</strong><p>'+escapeHTML(item.purpose||'')+'</p><div class="art-reference-thumbs">'+(item.images||[]).map(img=>'<img src="'+escapeHTML(img.dataUrl)+'" alt="Capture de référence">').join('')+'</div></div><button type="button" class="art-remove" data-remove-style="'+index+'" aria-label="Supprimer ce style">×</button></div>').join('');
     $('tab-artistic').innerHTML=
-      '<div class="art-studio-intro"><div class="eyebrow">IDENTITÉ VISUELLE DU WEBTOON</div><h2>Studio artistique</h2><p>Définis un style principal et des styles ponctuels. Les références servent de repères : NOVELTOON ne copie pas les œuvres et ne sait pas encore interpréter automatiquement leur nom ou leurs captures.</p></div>'+
+      '<div class="art-studio-intro"><div class="eyebrow">IDENTITÉ VISUELLE DU WEBTOON</div><h2>Studio artistique</h2><p>Ajoute des noms de webtoons, décris ce que tu aimes et importe des captures comme références visuelles. Les captures sont conservées dans ce projet ; leur analyse automatique viendra avec le mini-chat.</p></div>'+
       '<form id="art-direction-form" class="art-direction-form">'+
       '<section class="art-direction-card"><h3>Style principal</h3><label for="art-main-reference">Webtoon ou référence (facultatif)</label><input id="art-main-reference" type="text" maxlength="120" placeholder="Ex. For Your Murder" value="'+escapeHTML(a.mainReference||'')+'">'+
-      '<label for="art-main-description">Ce que tu aimes dans ce rendu</label><textarea id="art-main-description" rows="4" maxlength="1600" placeholder="Ex. traits fins, personnages élégants, éclairage cinématographique…">'+escapeHTML(a.mainDescription||'')+'</textarea></section>'+
+      '<label for="art-main-description">Ce que tu aimes dans ce rendu</label><textarea id="art-main-description" rows="4" maxlength="1600" placeholder="Ex. traits fins, personnages élégants, éclairage cinématographique…">'+escapeHTML(a.mainDescription||'')+'</textarea>'+
+      '<label for="art-main-images">Captures d’écran de référence</label><input id="art-main-images" class="art-file-input" type="file" accept="image/*" multiple><p class="art-help">Tu peux sélectionner plusieurs images. Elles servent de références pour ce style, pas de modèles à recopier personnage par personnage.</p><div id="art-main-image-previews" class="art-reference-thumbs">'+artImagePreviews(a.mainImages)+'</div></section>'+
       '<section class="art-direction-card"><div class="art-section-heading"><h3>Styles secondaires</h3><span>Pour certaines scènes seulement</span></div>'+
-      '<div id="art-secondary-list">'+safeSecondary.map((item,index)=>'<div class="art-secondary-item"><div><strong>'+escapeHTML(item.name||'Style')+'</strong><p>'+escapeHTML(item.purpose||'')+'</p></div><button type="button" class="art-remove" data-remove-style="'+index+'" aria-label="Supprimer ce style">×</button></div>').join('')+'</div>'+
-      '<div class="art-add-grid"><div><label for="art-new-name">Nom de la référence ou du style</label><input id="art-new-name" type="text" maxlength="120" placeholder="Ex. Fight Class 3"></div><div><label for="art-new-purpose">Quand l’utiliser / rendu souhaité</label><input id="art-new-purpose" type="text" maxlength="240" placeholder="Ex. folie, malaise, ombres agressives"></div></div><button type="button" class="secondary" id="art-add-style">＋ Ajouter ce style</button></section>'+
-      '<div class="art-direction-actions"><button type="submit" class="primary">Enregistrer ma direction artistique</button><span id="art-save-status" role="status">Enregistré sur cet appareil, dans ce projet.</span></div></form>'+
-      '<div class="art-honesty-note"><strong>À savoir pour cette première version</strong><p>Ces réglages sont enregistrés localement. Le mini-chat capable de comprendre librement tes messages et d’analyser des captures nécessitera un modèle compatible gratuit ou local. Aucun service payant ni aucune génération d’image n’est lancé ici.</p></div>';
-    const form=$('art-direction-form');
-    form.addEventListener('submit',async e=>{
-      e.preventDefault();
+      '<div id="art-secondary-list">'+secondaryMarkup+'</div>'+
+      '<div class="art-add-grid"><div><label for="art-new-name">Nom de la référence ou du style</label><input id="art-new-name" type="text" maxlength="120" placeholder="Ex. Fight Class 3"></div><div><label for="art-new-purpose">Quand l’utiliser / rendu souhaité</label><input id="art-new-purpose" type="text" maxlength="240" placeholder="Ex. folie, malaise, ombres agressives"></div></div>'+
+      '<label for="art-new-images">Captures pour ce style secondaire (facultatif)</label><input id="art-new-images" class="art-file-input" type="file" accept="image/*" multiple><div id="art-new-image-previews" class="art-reference-thumbs"></div>'+
+      '<button type="button" class="secondary" id="art-add-style">＋ Ajouter ce style secondaire</button></section>'+
+      '<div class="art-direction-actions"><button type="submit" class="primary">Enregistrer ma direction artistique</button><span id="art-save-status" role="status">Les modifications non enregistrées restent en attente.</span></div></form>'+
+      '<div class="art-honesty-note"><strong>À savoir</strong><p>Les captures et tes descriptions sont sauvegardées dans ton projet. NOVELTOON ne les analyse pas encore automatiquement : le mini-chat visuel reste à construire. Aucun service payant ni aucune génération d’image n’est lancé ici.</p></div>';
+    const syncMain=()=>{
       p.artDirection.mainReference=$('art-main-reference').value.trim();
       p.artDirection.mainDescription=$('art-main-description').value.trim();
+    };
+    $('art-main-images').addEventListener('change',async e=>{
+      try{
+        const files=[...e.target.files].slice(0,8);
+        const images=await Promise.all(files.map(compressReferenceImage));
+        p.artDirection.mainImages=[...p.artDirection.mainImages,...images].slice(0,12);
+        await saveProject(p);renderArtisticStudio(p);toast('Captures du style principal enregistrées.');
+      }catch(err){toast(err.message||'Erreur lors de l’ajout des captures.');}
+    });
+    $('art-main-image-previews').addEventListener('click',async e=>{
+      const btn=e.target.closest('[data-remove-main-image]');if(!btn)return;
+      p.artDirection.mainImages.splice(Number(btn.dataset.removeMainImage),1);
+      await saveProject(p);renderArtisticStudio(p);
+    });
+    $('art-new-images').addEventListener('change',async e=>{
+      try{
+        const files=[...e.target.files].slice(0,8-draftImages.length);
+        draftImages=[...draftImages,...await Promise.all(files.map(compressReferenceImage))];
+        $('art-new-image-previews').innerHTML=draftImages.map(img=>'<img src="'+escapeHTML(img.dataUrl)+'" alt="Nouvelle capture">').join('');
+      }catch(err){toast(err.message||'Erreur lors de l’ajout des captures.');}
+    });
+    $('art-direction-form').addEventListener('submit',async e=>{
+      e.preventDefault();syncMain();
       await saveProject(p);
       $('art-save-status').textContent='Direction artistique enregistrée ✓';
       toast('Direction artistique enregistrée.');
     });
     $('art-add-style').addEventListener('click',async()=>{
+      syncMain();
       const name=$('art-new-name').value.trim(),purpose=$('art-new-purpose').value.trim();
       if(!name){$('art-new-name').focus();return;}
-      p.artDirection.secondary=p.artDirection.secondary||[];
-      p.artDirection.secondary.push({name,purpose});
+      p.artDirection.secondary.push({name,purpose,images:draftImages});
+      draftImages=[];
       await saveProject(p);renderArtisticStudio(p);
-      toast('Style secondaire ajouté.');
+      toast('Style secondaire ajouté sans effacer tes autres saisies.');
     });
     $('art-secondary-list').addEventListener('click',async e=>{
       const btn=e.target.closest('[data-remove-style]');if(!btn)return;
